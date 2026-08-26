@@ -1,0 +1,79 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DENO_VERSION: "2.9.5"
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+
+      - name: fmt
+        run: deno fmt --check
+
+      - name: lint
+        run: deno lint
+
+      - name: type check
+        run: deno check .
+
+      - name: layer discipline
+        run: deno run -A scripts/check-layers.ts
+
+      - name: test
+        run: deno task test
+
+      - name: bundle ui
+        run: deno task bundle:ui
+
+      - name: bundle size budget
+        if: matrix.os == 'ubuntu-latest'
+        run: deno run -A scripts/check-bundle-size.ts
+
+      - name: contrast budget
+        if: matrix.os == 'ubuntu-latest'
+        run: deno task contrast
+
+  # The browser scenarios run once, on Linux headless (PLAN.md §15). They are
+  # skipped rather than failed where Chromium is absent, so this job is the only
+  # place they are guaranteed to actually execute.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+
+      - name: e2e
+        env:
+          # Astral drives whatever this points at; without it the suite would
+          # quietly skip and the job would pass having tested nothing.
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          test -x "$CHROME_PATH" || { echo "no chrome at $CHROME_PATH"; exit 1; }
+          deno task e2e

@@ -1,0 +1,6 @@
+apps/desktop/static/
+dist/
+node_modules/
+Cobble.app
+desktop.dylib
+.DS_Store

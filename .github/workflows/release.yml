@@ -1,0 +1,176 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  DENO_VERSION: "2.9.5"
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            label: macos-arm64
+            target: aarch64-apple-darwin
+            artifact: Cobble.dmg
+          - os: macos-13
+            label: macos-x64
+            target: x86_64-apple-darwin
+            artifact: Cobble.dmg
+          - os: windows-latest
+            label: windows-x64
+            target: x86_64-pc-windows-msvc
+            artifact: Cobble.msi
+          - os: ubuntu-latest
+            label: linux-x64
+            target: x86_64-unknown-linux-gnu
+            artifact: Cobble.AppImage
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+
+      - name: Generate icons
+        run: deno run -A scripts/make-icons.ts
+
+      - name: Bundle UI
+        run: deno task bundle:ui
+
+      # The data directories are not part of the module graph, so they have to be
+      # named explicitly or the app boots without a model catalogue.
+      - name: Build desktop app
+        run: |
+          deno desktop -A \
+            --include packages/ai/catalog \
+            --include packages/skills/builtin \
+            --include packages/agent/builtin \
+            --include apps/desktop/ui \
+            --include apps/desktop/static \
+            --include apps/desktop/icons \
+            apps/desktop/main.ts --target ${{ matrix.target }} -o Cobble
+        shell: bash
+
+      # The headless binary backs `--server` mode and the smoke test (§14.6).
+      - name: Build headless binary
+        run: deno task build:server
+        shell: bash
+
+      # ── macOS signing and notarisation (§14.4) ────────────────────────────
+      # Skipped entirely when the secrets are absent, so a fork still builds.
+      - name: Import signing certificate
+        if: startsWith(matrix.os, 'macos') && env.MACOS_CERTIFICATE != ''
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$MACOS_CERTIFICATE" | base64 --decode > certificate.p12
+          security create-keychain -p actions build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p actions build.keychain
+          security import certificate.p12 -k build.keychain \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k actions build.keychain
+          rm certificate.p12
+
+      - name: Codesign
+        if: startsWith(matrix.os, 'macos') && env.MACOS_SIGN_IDENTITY != ''
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          codesign --force --deep --options runtime --timestamp \
+            --sign "$MACOS_SIGN_IDENTITY" Cobble.app
+
+      - name: Notarise
+        if: startsWith(matrix.os, 'macos') && env.MACOS_NOTARY_KEY_ID != ''
+        env:
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+        run: |
+          echo "$MACOS_NOTARY_KEY" > notary.p8
+          ditto -c -k --keepParent Cobble.app Cobble.zip
+          xcrun notarytool submit Cobble.zip \
+            --key notary.p8 \
+            --key-id "$MACOS_NOTARY_KEY_ID" \
+            --issuer "$MACOS_NOTARY_ISSUER" \
+            --wait
+          xcrun stapler staple Cobble.app
+          rm notary.p8
+
+      # ── Windows signing (§14.4), also secret-gated ────────────────────────
+      - name: Sign (Windows)
+        if: matrix.os == 'windows-latest' && env.WINDOWS_CERTIFICATE != ''
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          & signtool sign /f cert.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD `
+            /tr http://timestamp.digicert.com /td sha256 /fd sha256 Cobble.exe
+          Remove-Item cert.pfx
+
+      # ── Post-build smoke test (§14.7) ─────────────────────────────────────
+      - name: Smoke test the binary
+        shell: bash
+        run: deno run -A scripts/smoke-binary.ts
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p out
+          cp -R Cobble.app out/ 2>/dev/null || true
+          cp Cobble.exe out/ 2>/dev/null || true
+          cp Cobble out/ 2>/dev/null || true
+          cp dist/cobble out/cobble-${{ matrix.label }} 2>/dev/null || true
+          cp dist/cobble.exe out/cobble-${{ matrix.label }}.exe 2>/dev/null || true
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobble-${{ matrix.label }}
+          path: out/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Build the auto-update manifest
+        run: deno run -A scripts/make-manifest.ts artifacts dist/manifest.json
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name || inputs.tag }}
+          files: |
+            artifacts/**/*
+            dist/manifest.json
+          generate_release_notes: true

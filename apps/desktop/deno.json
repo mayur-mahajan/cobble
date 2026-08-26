@@ -1,0 +1,60 @@
+{
+  "name": "@cobble/desktop",
+  "version": "0.1.0",
+  "exports": "./main.ts",
+  "imports": {
+    "react": "npm:react@^19",
+    "react/jsx-runtime": "npm:react@^19/jsx-runtime",
+    "react-dom": "npm:react-dom@^19",
+    "react-dom/client": "npm:react-dom@^19/client",
+    "zustand": "npm:zustand@^5",
+    "zustand/shallow": "npm:zustand@^5/shallow",
+    "react-markdown": "npm:react-markdown@^10",
+    "remark-gfm": "npm:remark-gfm@^4",
+    "rehype-highlight": "npm:rehype-highlight@^7",
+    "lucide-react": "npm:lucide-react@^0.460"
+  },
+  "desktop": {
+    "app": {
+      "name": "Cobble",
+      "identifier": "dev.cobble.app",
+      "icons": {
+        "macos": [
+          {
+            "path": "./apps/desktop/icons/macos/16.png",
+            "size": 16
+          },
+          {
+            "path": "./apps/desktop/icons/macos/32.png",
+            "size": 32
+          },
+          {
+            "path": "./apps/desktop/icons/macos/64.png",
+            "size": 64
+          },
+          {
+            "path": "./apps/desktop/icons/macos/128.png",
+            "size": 128
+          },
+          {
+            "path": "./apps/desktop/icons/macos/256.png",
+            "size": 256
+          },
+          {
+            "path": "./apps/desktop/icons/macos/512.png",
+            "size": 512
+          },
+          {
+            "path": "./apps/desktop/icons/macos/1024.png",
+            "size": 1024
+          }
+        ],
+        "windows": "./apps/desktop/icons/icon.ico",
+        "linux": "./apps/desktop/icons/icon.png"
+      }
+    },
+    "release": {
+      "baseUrl": "https://github.com/cobble-app/cobble/releases/latest/download"
+    }
+  }
+}

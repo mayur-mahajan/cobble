@@ -1,0 +1,582 @@
+/*
+ * Design tokens (PLAN.md §12.1) — "cool precise", Linear-like.
+ *
+ * Every colour, size, and radius in the UI comes from here. A component that
+ * hard-codes a colour is a bug: the dark theme is a token swap, nothing else.
+ *
+ * Fonts are IBM Plex Sans and IBM Plex Mono, bundled as woff2 — no network
+ * fonts, so the app renders identically offline and in the webview.
+ *
+ * The base layer below also *resets every native control*. An OS-drawn select,
+ * checkbox, or scrollbar is the strongest possible signal that a desktop app is
+ * really a web page, so nothing here inherits the platform's own widget look.
+ */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("/assets/fonts/IBMPlexSans-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url("/assets/fonts/IBMPlexSans-Medium.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url("/assets/fonts/IBMPlexSans-SemiBold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("/assets/fonts/IBMPlexMono-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url("/assets/fonts/IBMPlexMono-Medium.woff2") format("woff2");
+}
+
+:root {
+  /* Surfaces run recessed → raised: the sidebar sits *under* the content. */
+  --bg: #f6f6f8;
+  --surface: #ffffff;
+  --surface-2: #f1f1f4;
+  --surface-3: #e9e9ee;
+  --overlay-scrim: rgb(24 24 32 / 0.32);
+
+  --border: #e0e0e8;
+  --border-strong: #d0d0da;
+
+  /* text-3 and warn are pinned to what `deno task contrast` accepts — both sat
+   * just under 3:1 at their first values. */
+  --text: #17171d;
+  --text-2: #61616d;
+  --text-3: #8a8a94;
+  --accent: #5b62e0;
+  --accent-hover: #4d54d4;
+  --accent-soft: #eeeffc;
+  --accent-ring: rgb(91 98 224 / 0.28);
+  --on-accent: #ffffff;
+  --danger: #d5484c;
+  --danger-soft: #fdeeee;
+  --ok: #2f9e62;
+  --warn: #bd8018;
+
+  --font: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --fs-0: 11px;
+  --fs-1: 12px;
+  --fs-2: 13px;
+  --fs-3: 15px;
+  --fs-4: 19px;
+  --fs-5: 26px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  --r-1: 5px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --r-4: 16px;
+  --r-full: 999px;
+
+  /* Elevation is layered: a contact shadow plus a soft ambient one, so a raised
+   * surface reads as lifted rather than as a grey smear. */
+  --shadow-1: 0 1px 2px rgb(16 16 24 / 0.05), 0 1px 1px rgb(16 16 24 / 0.03);
+  --shadow-2: 0 2px 4px rgb(16 16 24 / 0.06), 0 8px 20px rgb(16 16 24 / 0.09);
+  --shadow-3: 0 4px 8px rgb(16 16 24 / 0.08), 0 24px 48px rgb(16 16 24 / 0.16);
+  --inset-hairline: inset 0 1px 0 rgb(255 255 255 / 0.6);
+
+  --ease: 120ms cubic-bezier(0.2, 0.6, 0.2, 1);
+  --ease-slow: 200ms cubic-bezier(0.2, 0.6, 0.2, 1);
+}
+
+[data-theme="dark"] {
+  --bg: #0d0d10;
+  --surface: #16161a;
+  --surface-2: #1d1d22;
+  --surface-3: #26262c;
+  --overlay-scrim: rgb(0 0 0 / 0.6);
+
+  --border: #26262c;
+  --border-strong: #35353d;
+
+  --text: #eeeef1;
+  --text-2: #9d9da8;
+  --text-3: #6a6a74;
+  --accent: #6e79e0;
+  --accent-hover: #7f89e9;
+  --accent-soft: #1e1f36;
+  --accent-ring: rgb(110 121 224 / 0.35);
+  --on-accent: #ffffff;
+  --danger-soft: #2a1a1c;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 2px 4px rgb(0 0 0 / 0.4), 0 8px 20px rgb(0 0 0 / 0.45);
+  --shadow-3: 0 4px 8px rgb(0 0 0 / 0.5), 0 24px 48px rgb(0 0 0 / 0.6);
+  --inset-hairline: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+
+/* ── Reset and base ─────────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  /* No elastic overscroll anywhere. The rubber-band bounce at the end of a
+   * scroll is the webview announcing itself — a native list stops at its end. */
+  overscroll-behavior: none;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-2);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  cursor: default;
+}
+
+/* Chrome is not selectable; content is. Dragging across a sidebar row and
+ * highlighting its label is web-page behaviour — no native list does it. The
+ * exceptions below are everything a person would legitimately want to copy. */
+.app-shell {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-thread],
+[data-selectable],
+.input,
+input,
+textarea,
+code,
+pre {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background: var(--accent-ring);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* Every interactive element gets the same ring — keyboard-first (§12.1). */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: var(--r-1);
+}
+
+button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--mono);
+  font-size: var(--fs-1);
+}
+
+/* Thin, self-drawn scrollbars. The OS default is chunky and, on Windows,
+ * unmistakably a web page. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--r-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+  background-clip: content-box;
+}
+
+/* Transitions are opacity and transform only, and never longer than 120ms. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Shell layout ───────────────────────────────────────────────────────── */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 248px 1fr;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.app-shell[data-rail="true"] {
+  grid-template-columns: 248px 1fr 320px;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+}
+
+/* The content column is a raised card floating on the recessed shell. That one
+ * separation does more for "app, not web page" than any amount of chrome. */
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.rail {
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* ── Small shared primitives ────────────────────────────────────────────── */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.dim {
+  color: var(--text-3);
+}
+
+/* Section labels: small, tracked, quiet. */
+.label {
+  font-size: var(--fs-0);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  font-size: var(--fs-0);
+  color: var(--text-2);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: 5px var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: var(--shadow-1);
+  transition: background var(--ease), border-color var(--ease), transform var(--ease),
+    box-shadow var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--text-3);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: none;
+}
+
+.btn[data-variant="primary"] {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+  box-shadow: var(--shadow-1), var(--inset-hairline);
+}
+
+.btn[data-variant="primary"]:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: transparent;
+}
+
+.btn[data-variant="ghost"] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+}
+
+.btn[data-variant="ghost"]:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.btn[data-variant="danger"] {
+  color: var(--danger);
+  border-color: var(--border-strong);
+}
+
+.btn[data-variant="danger"]:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* Square icon button — the default for anything that is only an icon. */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--r-2);
+  color: var(--text-2);
+  transition: background var(--ease), color var(--ease);
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.icon-btn[aria-pressed="true"],
+.icon-btn[data-active="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Text inputs and textareas — one look, no platform widget. */
+.input {
+  width: 100%;
+  padding: 5px var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-1);
+  transition: border-color var(--ease), box-shadow var(--ease);
+  appearance: none;
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+.input:focus,
+.input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+textarea.input {
+  resize: vertical;
+  line-height: 1.55;
+}
+
+/* Sliders. The platform default is the OS accent colour and its own track. */
+.range {
+  appearance: none;
+  width: 220px;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+}
+
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-1);
+  transition: border-color var(--ease);
+}
+
+.range:hover::-webkit-slider-thumb,
+.range:focus-visible::-webkit-slider-thumb {
+  border-color: var(--accent);
+}
+
+.range::-moz-range-track {
+  height: 4px;
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+}
+
+.range::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-1);
+}
+
+/* Menus and popovers share one shell. */
+.menu {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-3);
+  padding: var(--sp-1);
+  overflow: hidden auto;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  text-align: left;
+  padding: 5px var(--sp-2);
+  border-radius: var(--r-1);
+  font-size: var(--fs-1);
+  color: var(--text);
+  transition: background var(--ease);
+}
+
+.menu-item:hover,
+.menu-item[data-active="true"] {
+  background: var(--surface-2);
+}
+
+.menu-item[data-danger="true"] {
+  color: var(--danger);
+}
+
+.menu-item[data-danger="true"]:hover {
+  background: var(--danger-soft);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-1);
+}
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.empty {
+  padding: var(--sp-6);
+  color: var(--text-3);
+  font-size: var(--fs-1);
+  text-align: center;
+}
+
+/* Rows that reveal controls on hover keep the surface quiet until pointed at. */
+.hover-reveal {
+  opacity: 0;
+  transition: opacity var(--ease);
+}
+
+.hover-parent:hover .hover-reveal,
+.hover-parent:focus-within .hover-reveal {
+  opacity: 1;
+}

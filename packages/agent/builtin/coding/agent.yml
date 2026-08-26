@@ -1,0 +1,16 @@
+name: coding
+description: Software engineering assistant
+icon: code
+color: "#2F9E62"
+model:
+  provider: anthropic
+  model: claude-sonnet-5
+reasoning: high
+prompt: prompt.md
+tools:
+  - shell
+  - fetch
+  - "mcp__*"
+skills: ["*"]
+mcp: ["*"]
+agentsMd: true

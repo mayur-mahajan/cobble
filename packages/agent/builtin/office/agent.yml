@@ -1,0 +1,17 @@
+name: office
+description: Documents, drafting, and scheduling
+icon: briefcase
+color: "#6E79E0"
+model:
+  provider: anthropic
+  model: claude-sonnet-5
+reasoning: medium
+prompt: prompt.md
+tools:
+  - fetch
+  - "mcp__*"
+skills: ["*"]
+mcp: ["*"]
+agentsMd: true
+extraRules:
+  - { tool: shell, action: deny }

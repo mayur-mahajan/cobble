@@ -1,0 +1,244 @@
+# Cobble provider catalog — model metadata, capabilities, and pricing.
+#
+# This file is the seed catalog (PLAN.md §5.2). It is data, not code: edit it to
+# add a model without touching TypeScript. `Catalog.refresh()` merges whatever a
+# provider's live `models()` call returns on top of these entries; unknown models
+# get `pricing: undefined` and are reported with `costUnknown: true`.
+#
+# A user override may be placed at `$COBBLE_HOME/models.yaml`; entries there are
+# merged over these by `provider/model` key.
+#
+# pricing is USD per million tokens.
+# thinkingStyle:
+#   adaptive — thinking:{type:"adaptive"} + output_config.effort   (Claude 4.6+)
+#   budget   — an explicit reasoning-token budget                  (older Claude, Gemini)
+#   effort   — reasoning:{effort} on the request                   (OpenAI Responses)
+#   none     — no reasoning control
+#
+# Pricing retrieved 2026-08-25 from:
+#   anthropic — claude-api skill catalog (cached 2026-06-24) + docs.claude.com/en/docs/about-claude/pricing
+#   openai    — developers.openai.com/api/docs/pricing
+#   google    — ai.google.dev/gemini-api/docs/pricing
+
+version: 1
+
+providers:
+  anthropic:
+    displayName: Anthropic
+    baseUrl: https://api.anthropic.com
+    models:
+      - model: claude-opus-5
+        displayName: Claude Opus 5
+        contextWindow: 1000000
+        maxOutputTokens: 128000
+        thinkingStyle: adaptive
+        pricing:
+          inputPerMTok: 5.00
+          outputPerMTok: 25.00
+          cacheReadPerMTok: 0.50
+          cacheWritePerMTok: 6.25
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: claude-opus-4-8
+        displayName: Claude Opus 4.8
+        contextWindow: 1000000
+        maxOutputTokens: 128000
+        thinkingStyle: adaptive
+        pricing:
+          inputPerMTok: 5.00
+          outputPerMTok: 25.00
+          cacheReadPerMTok: 0.50
+          cacheWritePerMTok: 6.25
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: claude-sonnet-5
+        displayName: Claude Sonnet 5
+        contextWindow: 1000000
+        maxOutputTokens: 128000
+        thinkingStyle: adaptive
+        pricing:
+          inputPerMTok: 3.00
+          outputPerMTok: 15.00
+          cacheReadPerMTok: 0.30
+          cacheWritePerMTok: 3.75
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: claude-sonnet-4-6
+        displayName: Claude Sonnet 4.6
+        contextWindow: 1000000
+        maxOutputTokens: 128000
+        thinkingStyle: adaptive
+        pricing:
+          inputPerMTok: 3.00
+          outputPerMTok: 15.00
+          cacheReadPerMTok: 0.30
+          cacheWritePerMTok: 3.75
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: claude-haiku-4-5
+        displayName: Claude Haiku 4.5
+        contextWindow: 200000
+        maxOutputTokens: 64000
+        thinkingStyle: budget
+        pricing:
+          inputPerMTok: 1.00
+          outputPerMTok: 5.00
+          cacheReadPerMTok: 0.10
+          cacheWritePerMTok: 1.25
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: claude-fable-5
+        displayName: Claude Fable 5
+        contextWindow: 1000000
+        maxOutputTokens: 128000
+        thinkingStyle: adaptive
+        pricing:
+          inputPerMTok: 10.00
+          outputPerMTok: 50.00
+          cacheReadPerMTok: 1.00
+          cacheWritePerMTok: 12.50
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+  openai:
+    displayName: OpenAI
+    baseUrl: https://api.openai.com
+    models:
+      - model: gpt-5.6-sol
+        displayName: GPT-5.6 Sol
+        contextWindow: 272000
+        maxOutputTokens: 128000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 4.00, outputPerMTok: 20.00, cacheReadPerMTok: 0.40 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gpt-5.6-terra
+        displayName: GPT-5.6 Terra
+        contextWindow: 272000
+        maxOutputTokens: 128000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 2.00, outputPerMTok: 12.00, cacheReadPerMTok: 0.20 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gpt-5.6-luna
+        displayName: GPT-5.6 Luna
+        contextWindow: 272000
+        maxOutputTokens: 128000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 0.20, outputPerMTok: 1.20, cacheReadPerMTok: 0.02 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gpt-5.5
+        displayName: GPT-5.5
+        contextWindow: 272000
+        maxOutputTokens: 128000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 5.00, outputPerMTok: 30.00, cacheReadPerMTok: 0.50 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gpt-5.4
+        displayName: GPT-5.4
+        contextWindow: 272000
+        maxOutputTokens: 128000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 2.50, outputPerMTok: 15.00, cacheReadPerMTok: 0.25 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gpt-5.4-mini
+        displayName: GPT-5.4 mini
+        contextWindow: 272000
+        maxOutputTokens: 128000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 0.75, outputPerMTok: 4.50, cacheReadPerMTok: 0.075 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gpt-5
+        displayName: GPT-5
+        contextWindow: 272000
+        maxOutputTokens: 128000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 1.25, outputPerMTok: 10.00, cacheReadPerMTok: 0.125 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gpt-5-mini
+        displayName: GPT-5 mini
+        contextWindow: 272000
+        maxOutputTokens: 128000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 0.25, outputPerMTok: 2.00, cacheReadPerMTok: 0.025 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: o3
+        displayName: o3
+        contextWindow: 200000
+        maxOutputTokens: 100000
+        thinkingStyle: effort
+        pricing: { inputPerMTok: 2.00, outputPerMTok: 8.00, cacheReadPerMTok: 0.50 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gpt-4o
+        displayName: GPT-4o
+        contextWindow: 128000
+        maxOutputTokens: 16384
+        thinkingStyle: none
+        pricing: { inputPerMTok: 2.50, outputPerMTok: 10.00, cacheReadPerMTok: 1.25 }
+        supports: { tools: true, images: true, reasoning: false, promptCaching: true }
+
+      - model: gpt-4o-mini
+        displayName: GPT-4o mini
+        contextWindow: 128000
+        maxOutputTokens: 16384
+        thinkingStyle: none
+        pricing: { inputPerMTok: 0.15, outputPerMTok: 0.60, cacheReadPerMTok: 0.075 }
+        supports: { tools: true, images: true, reasoning: false, promptCaching: true }
+
+  google:
+    displayName: Google Gemini
+    baseUrl: https://generativelanguage.googleapis.com
+    models:
+      - model: gemini-3.7-flash
+        displayName: Gemini 3.7 Flash
+        contextWindow: 1000000
+        maxOutputTokens: 65536
+        thinkingStyle: budget
+        pricing: { inputPerMTok: 0.75, outputPerMTok: 3.75, cacheReadPerMTok: 0.075 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gemini-3.6-flash
+        displayName: Gemini 3.6 Flash
+        contextWindow: 1000000
+        maxOutputTokens: 65536
+        thinkingStyle: budget
+        pricing: { inputPerMTok: 0.75, outputPerMTok: 3.75, cacheReadPerMTok: 0.075 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gemini-3.5-flash
+        displayName: Gemini 3.5 Flash
+        contextWindow: 1000000
+        maxOutputTokens: 65536
+        thinkingStyle: budget
+        pricing: { inputPerMTok: 1.50, outputPerMTok: 9.00, cacheReadPerMTok: 0.15 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gemini-3.5-flash-lite
+        displayName: Gemini 3.5 Flash-Lite
+        contextWindow: 1000000
+        maxOutputTokens: 65536
+        thinkingStyle: budget
+        pricing: { inputPerMTok: 0.30, outputPerMTok: 2.50, cacheReadPerMTok: 0.03 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gemini-2.5-pro
+        displayName: Gemini 2.5 Pro
+        contextWindow: 1000000
+        maxOutputTokens: 65536
+        thinkingStyle: budget
+        pricing: { inputPerMTok: 1.25, outputPerMTok: 10.00, cacheReadPerMTok: 0.31 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }
+
+      - model: gemini-2.5-flash
+        displayName: Gemini 2.5 Flash
+        contextWindow: 1000000
+        maxOutputTokens: 65536
+        thinkingStyle: budget
+        pricing: { inputPerMTok: 0.30, outputPerMTok: 2.50, cacheReadPerMTok: 0.03 }
+        supports: { tools: true, images: true, reasoning: true, promptCaching: true }

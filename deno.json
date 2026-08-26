@@ -1,0 +1,86 @@
+{
+  "version": "0.1.0",
+  "workspace": [
+    "./packages/kernel",
+    "./packages/ai",
+    "./packages/loop",
+    "./packages/core",
+    "./packages/skills",
+    "./packages/agent",
+    "./apps/desktop"
+  ],
+  "imports": {
+    "zod": "npm:zod@^4",
+    "@opentelemetry/api": "npm:@opentelemetry/api@^1.9",
+    "@std/assert": "jsr:@std/assert@^1",
+    "@std/path": "jsr:@std/path@^1",
+    "@std/fs": "jsr:@std/fs@^1",
+    "@std/testing": "jsr:@std/testing@^1",
+    "@std/async": "jsr:@std/async@^1",
+    "@std/jsonc": "jsr:@std/jsonc@^1",
+    "@std/front-matter": "jsr:@std/front-matter@^1",
+    "@std/yaml": "jsr:@std/yaml@^1",
+    "@std/ulid": "jsr:@std/ulid@^1",
+    "@std/encoding": "jsr:@std/encoding@^1",
+    "@std/streams": "jsr:@std/streams@^1",
+    "@std/media-types": "jsr:@std/media-types@^1",
+    "croner": "npm:croner@^9",
+    "@modelcontextprotocol/sdk": "npm:@modelcontextprotocol/sdk@^1",
+    "@astral/astral": "jsr:@astral/astral@^0.5"
+  },
+  "unstable": [
+    "kv"
+  ],
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "jsxImportSourceTypes": "npm:@types/react@^19",
+    "lib": [
+      "deno.window",
+      "deno.unstable",
+      "dom",
+      "dom.iterable"
+    ]
+  },
+  "fmt": {
+    "lineWidth": 100,
+    "proseWrap": "preserve",
+    "exclude": [
+      "PLAN.md",
+      "apps/desktop/static",
+      "dist"
+    ]
+  },
+  "lint": {
+    "rules": {
+      "tags": [
+        "recommended"
+      ]
+    }
+  },
+  "exclude": [
+    "apps/desktop/static",
+    "dist",
+    "**/node_modules"
+  ],
+  "tasks": {
+    "test": "deno test -A",
+    "check": "deno check .",
+    "layers": "deno run -A scripts/check-layers.ts",
+    "dev": "deno desktop --hmr -A --include packages/ai/catalog --include packages/skills/builtin --include packages/agent/builtin --include apps/desktop/ui --include apps/desktop/static --include apps/desktop/icons apps/desktop/main.ts",
+    "dev:server": "deno run -A apps/desktop/main.ts --server",
+    "bundle:ui": "deno bundle --platform browser --minify apps/desktop/ui/main.tsx -o apps/desktop/static/app.js",
+    "build": "deno task icons && deno task bundle:ui && deno desktop -A --include packages/ai/catalog --include packages/skills/builtin --include packages/agent/builtin --include apps/desktop/ui --include apps/desktop/static --include apps/desktop/icons apps/desktop/main.ts -o Cobble",
+    "icons": "deno run -A scripts/make-mark-svg.ts && deno run -A scripts/make-icons.ts",
+    "icon:svg": "deno run -A scripts/make-mark-svg.ts",
+    "build:server": "deno task bundle:ui && deno compile -A --unstable-kv --include apps/desktop/ui --include apps/desktop/static --include packages/skills/builtin --include packages/agent/builtin --include packages/ai/catalog -o dist/cobble apps/desktop/main.ts",
+    "smoke": "deno run -A scripts/smoke-binary.ts",
+    "contrast": "deno run -A scripts/check-contrast.ts",
+    "screenshot": "deno task bundle:ui && deno run -A scripts/screenshot.ts",
+    "bundle:size": "deno run -A scripts/check-bundle-size.ts",
+    "e2e": "deno task bundle:ui && deno test -A apps/desktop/test/e2e/",
+    "reindex": "deno run -A scripts/reindex.ts"
+  }
+}

@@ -1,0 +1,457 @@
+export const snapshot = {};
+
+snapshot[`anthropic: text stream with cache usage 1`] = `
+[
+  "start anthropic/claude-sonnet-5",
+  "text-start[0]",
+  'text-delta[0] "Hello"',
+  'text-delta[0] ", world"',
+  "text-end[0]",
+  "finish stop in=120 out=24 cached=80 write=40 reasoning=0 cost=0.000894",
+]
+`;
+
+snapshot[`anthropic: thinking + parallel tool calls 1`] = `
+[
+  "start anthropic/claude-sonnet-5",
+  "reasoning-start[0]",
+  'reasoning-delta[0] "Need the file."',
+  "reasoning-end[0] sig=sig-abc",
+  "tool-call-start[1] read #toolu_01",
+  'tool-call-delta[1] "{\\\\"path\\\\":"',
+  'tool-call-delta[1] "\\\\"a.ts\\\\"}"',
+  'tool-call-end[1] {"path":"a.ts"}',
+  "tool-call-start[2] ls #toolu_02",
+  'tool-call-delta[2] "{}"',
+  "tool-call-end[2] {}",
+  "finish tool-calls in=200 out=88 cached=0 write=0 reasoning=0 cost=0.001920",
+]
+`;
+
+snapshot[`anthropic: request shape pins caching, thinking, and tool round-trip 1`] = `
+{
+  max_tokens: 4096,
+  messages: [
+    {
+      content: [
+        {
+          text: "Read a.ts",
+          type: "text",
+        },
+      ],
+      role: "user",
+    },
+    {
+      content: [
+        {
+          signature: "sig-1",
+          thinking: "I should read it.",
+          type: "thinking",
+        },
+        {
+          id: "call_1",
+          input: {
+            path: "a.ts",
+          },
+          name: "read",
+          type: "tool_use",
+        },
+      ],
+      role: "assistant",
+    },
+    {
+      content: [
+        {
+          cache_control: {
+            type: "ephemeral",
+          },
+          content: [
+            {
+              text: "1	export const a = 1;",
+              type: "text",
+            },
+          ],
+          tool_use_id: "call_1",
+          type: "tool_result",
+        },
+      ],
+      role: "user",
+    },
+    {
+      content: [
+        {
+          text: "What does it export?",
+          type: "text",
+        },
+        {
+          cache_control: {
+            type: "ephemeral",
+          },
+          source: {
+            data: "AAAA",
+            media_type: "image/png",
+            type: "base64",
+          },
+          type: "image",
+        },
+      ],
+      role: "user",
+    },
+  ],
+  model: "claude-sonnet-5",
+  output_config: {
+    effort: "medium",
+  },
+  stream: true,
+  system: [
+    {
+      cache_control: {
+        type: "ephemeral",
+      },
+      text: "You are Cobble.",
+      type: "text",
+    },
+  ],
+  thinking: {
+    display: "summarized",
+    type: "adaptive",
+  },
+  tools: [
+    {
+      cache_control: {
+        type: "ephemeral",
+      },
+      description: "Read a file",
+      input_schema: {
+        properties: {
+          offset: {
+            type: "number",
+          },
+          path: {
+            type: "string",
+          },
+        },
+        required: [
+          "path",
+        ],
+        type: "object",
+      },
+      name: "read",
+    },
+  ],
+}
+`;
+
+snapshot[`openai: reasoning, text, and a function call 1`] = `
+[
+  "start openai/gpt-5.4",
+  "reasoning-start[0]",
+  'reasoning-delta[0] "Checking the file."',
+  "reasoning-end[0] sig=enc-123",
+  "text-start[1]",
+  'text-delta[1] "Reading now."',
+  "text-end[1]",
+  "tool-call-start[2] read #call_abc",
+  'tool-call-delta[2] "{\\\\"path\\\\""',
+  'tool-call-delta[2] ":\\\\"a.ts\\\\"}"',
+  'tool-call-end[2] {"path":"a.ts"}',
+  "finish tool-calls in=200 out=50 cached=100 write=0 reasoning=30 cost=0.001275",
+]
+`;
+
+snapshot[`openai: request shape pins strict schemas and encrypted reasoning 1`] = `
+{
+  include: [
+    "reasoning.encrypted_content",
+  ],
+  input: [
+    {
+      content: [
+        {
+          text: "Read a.ts",
+          type: "input_text",
+        },
+      ],
+      role: "user",
+    },
+    {
+      encrypted_content: "sig-1",
+      summary: [
+        {
+          text: "I should read it.",
+          type: "summary_text",
+        },
+      ],
+      type: "reasoning",
+    },
+    {
+      arguments: '{"path":"a.ts"}',
+      call_id: "call_1",
+      name: "read",
+      type: "function_call",
+    },
+    {
+      call_id: "call_1",
+      output: "1	export const a = 1;",
+      type: "function_call_output",
+    },
+    {
+      content: [
+        {
+          text: "What does it export?",
+          type: "input_text",
+        },
+        {
+          image_url: "data:image/png;base64,AAAA",
+          type: "input_image",
+        },
+      ],
+      role: "user",
+    },
+  ],
+  instructions: "You are Cobble.",
+  max_output_tokens: 4096,
+  model: "gpt-5.4",
+  reasoning: {
+    effort: "medium",
+    summary: "auto",
+  },
+  store: false,
+  stream: true,
+  tools: [
+    {
+      description: "Read a file",
+      name: "read",
+      parameters: {
+        additionalProperties: false,
+        properties: {
+          offset: {
+            type: "number",
+          },
+          path: {
+            type: "string",
+          },
+        },
+        required: [
+          "path",
+          "offset",
+        ],
+        type: "object",
+      },
+      strict: true,
+      type: "function",
+    },
+  ],
+}
+`;
+
+snapshot[`google: thought parts, text, and a whole function call 1`] = `
+[
+  "start google/gemini-3.5-flash",
+  "reasoning-start[0]",
+  'reasoning-delta[0] "Let me check."',
+  "reasoning-end[0]",
+  "text-start[1]",
+  'text-delta[1] "Reading the file."',
+  "text-end[1]",
+  "tool-call-start[2] read #read_0_ULID",
+  'tool-call-end[2] {"path":"a.ts"}',
+  "finish tool-calls in=200 out=52 cached=50 write=0 reasoning=12 cost=0.000776",
+]
+`;
+
+snapshot[`google: request shape pins thinkingConfig and schema scrubbing 1`] = `
+{
+  contents: [
+    {
+      parts: [
+        {
+          text: "Read a.ts",
+        },
+      ],
+      role: "user",
+    },
+    {
+      parts: [
+        {
+          text: "I should read it.",
+          thought: true,
+        },
+        {
+          functionCall: {
+            args: {
+              path: "a.ts",
+            },
+            name: "read",
+          },
+        },
+      ],
+      role: "model",
+    },
+    {
+      parts: [
+        {
+          functionResponse: {
+            name: "read",
+            response: {
+              output: "1	export const a = 1;",
+            },
+          },
+        },
+      ],
+      role: "user",
+    },
+    {
+      parts: [
+        {
+          text: "What does it export?",
+        },
+        {
+          inlineData: {
+            data: "AAAA",
+            mimeType: "image/png",
+          },
+        },
+      ],
+      role: "user",
+    },
+  ],
+  generationConfig: {
+    maxOutputTokens: 4096,
+    temperature: 0.2,
+    thinkingConfig: {
+      includeThoughts: true,
+      thinkingBudget: 8192,
+    },
+  },
+  systemInstruction: {
+    parts: [
+      {
+        text: "You are Cobble.",
+      },
+    ],
+  },
+  tools: [
+    {
+      functionDeclarations: [
+        {
+          description: "Read a file",
+          name: "read",
+          parameters: {
+            properties: {
+              offset: {
+                type: "number",
+              },
+              path: {
+                type: "string",
+              },
+            },
+            required: [
+              "path",
+            ],
+            type: "object",
+          },
+        },
+      ],
+    },
+  ],
+}
+`;
+
+snapshot[`compat: reasoning channel, text, and a streamed tool call 1`] = `
+[
+  "start ollama/llama-3",
+  "reasoning-start[reasoning]",
+  'reasoning-delta[reasoning] "Thinking."',
+  "reasoning-end[reasoning]",
+  "text-start[text]",
+  'text-delta[text] "Hi"',
+  'text-delta[text] " there"',
+  "tool-call-start[0] read #call_1",
+  'tool-call-delta[0] "{\\\\"path\\\\":"',
+  'tool-call-delta[0] "\\\\"a.ts\\\\"}"',
+  "text-end[text]",
+  'tool-call-end[0] {"path":"a.ts"}',
+  "finish tool-calls in=100 out=30 cached=20 write=0 reasoning=0 cost=0.000756",
+]
+`;
+
+snapshot[`compat: request shape 1`] = `
+{
+  max_tokens: 4096,
+  messages: [
+    {
+      content: "You are Cobble.",
+      role: "system",
+    },
+    {
+      content: "Read a.ts",
+      role: "user",
+    },
+    {
+      content: null,
+      role: "assistant",
+      tool_calls: [
+        {
+          function: {
+            arguments: '{"path":"a.ts"}',
+            name: "read",
+          },
+          id: "call_1",
+          index: 0,
+          type: "function",
+        },
+      ],
+    },
+    {
+      content: "1	export const a = 1;",
+      role: "tool",
+      tool_call_id: "call_1",
+    },
+    {
+      content: [
+        {
+          text: "What does it export?",
+          type: "text",
+        },
+        {
+          image_url: {
+            url: "data:image/png;base64,AAAA",
+          },
+          type: "image_url",
+        },
+      ],
+      role: "user",
+    },
+  ],
+  model: "llama-3",
+  stream: true,
+  stream_options: {
+    include_usage: true,
+  },
+  temperature: 0.2,
+  tools: [
+    {
+      function: {
+        description: "Read a file",
+        name: "read",
+        parameters: {
+          properties: {
+            offset: {
+              type: "number",
+            },
+            path: {
+              type: "string",
+            },
+          },
+          required: [
+            "path",
+          ],
+          type: "object",
+        },
+      },
+      type: "function",
+    },
+  ],
+}
+`;

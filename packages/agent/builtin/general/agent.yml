@@ -1,0 +1,16 @@
+name: general
+description: Balanced assistant for everyday work
+icon: sparkles
+color: "#5E6AD2"
+model:
+  provider: anthropic
+  model: claude-sonnet-5
+reasoning: medium
+prompt: prompt.md
+tools:
+  - shell
+  - fetch
+  - "mcp__*"
+skills: ["*"]
+mcp: ["*"]
+agentsMd: true

@@ -154,9 +154,45 @@ export interface SchedulerDeps {
 
 export class Scheduler implements CronService {
   private readonly timers = new Map<string, TimerHandle>();
+  /**
+   * Work a timer started that nobody is awaiting.
+   *
+   * A fire is several KV round-trips long, so it routinely outlives the tick
+   * that began it. Without a handle on it, shutdown closes the KV underneath a
+   * fire still in flight and the rejection surfaces as an uncaught
+   * `BadResource` — from a timer, so no caller can catch it. `settle()` is that
+   * handle, and `stopped` is the backstop for work already past its last check.
+   */
+  private readonly inFlight = new Set<Promise<void>>();
   private paused = false;
+  private stopped = false;
 
   constructor(private readonly deps: SchedulerDeps) {}
+
+  /**
+   * Run `work` as tracked background work.
+   *
+   * Failures are logged rather than rethrown: this is started from a timer, so
+   * a rejection here has no caller to catch it and would take down the process
+   * (or, under the test runner, the whole module) instead of one job.
+   */
+  private track(work: Promise<void>): void {
+    const tracked = work
+      .catch((error) => this.deps.log("a scheduled task did not complete", error))
+      .finally(() => this.inFlight.delete(tracked));
+    this.inFlight.add(tracked);
+  }
+
+  /**
+   * Resolve once every fire this scheduler started has finished.
+   *
+   * A fire re-arms, which can start another, so this drains rather than
+   * awaiting one generation. Tests use it instead of sleeping; disposal uses it
+   * to keep the KV open until the last write lands.
+   */
+  async settle(): Promise<void> {
+    while (this.inFlight.size > 0) await Promise.all([...this.inFlight]);
+  }
 
   async list(): Promise<CronJob[]> {
     const jobs: CronJob[] = [];
@@ -210,7 +246,8 @@ export class Scheduler implements CronService {
     if (paused) {
       for (const id of [...this.timers.keys()]) this.disarm(id);
     } else {
-      void this.start();
+      // Resuming reads and may catch up, so it is background work like a fire.
+      this.track(this.start());
     }
   }
 
@@ -226,6 +263,8 @@ export class Scheduler implements CronService {
 
   /** Arm every enabled job and run anything missed inside the catch-up window. */
   async start(): Promise<void> {
+    // start/stop is a lifecycle pair: a restart re-arms what stop() halted.
+    this.stopped = false;
     for (const job of await this.list()) {
       if (this.paused) return;
       if (await this.catchUp(job)) continue;
@@ -273,10 +312,14 @@ export class Scheduler implements CronService {
     const handle = this.deps.setTimer(() => {
       this.timers.delete(job.id);
       if (wait < delay) {
-        void this.get(job.id).then((fresh) => fresh && this.arm(fresh));
+        this.track(
+          this.get(job.id).then((fresh) => {
+            if (fresh && !this.stopped) this.arm(fresh);
+          }),
+        );
         return;
       }
-      void this.fire(job.id);
+      this.track(this.fire(job.id));
     }, wait);
     this.timers.set(job.id, handle);
   }
@@ -289,9 +332,11 @@ export class Scheduler implements CronService {
   }
 
   private async fire(id: string): Promise<void> {
+    if (this.stopped) return;
     const job = await this.get(id);
-    if (!job) return;
+    if (!job || this.stopped) return;
     await this.execute(job);
+    if (this.stopped) return;
     const fresh = await this.get(id);
     if (fresh) this.arm(fresh);
   }
@@ -309,6 +354,10 @@ export class Scheduler implements CronService {
       outcome = { sessionId: "", status: "error" };
     }
 
+    // The run above can outlast the app. Whoever is tearing down closes the KV
+    // as soon as `settle()` returns, so a stopped scheduler stops writing.
+    if (this.stopped) return outcome.sessionId;
+
     const updated: CronJob = {
       ...job,
       lastRun: {
@@ -324,8 +373,14 @@ export class Scheduler implements CronService {
     return outcome.sessionId;
   }
 
-  /** Cancel every timer (plugin unload). */
+  /**
+   * Cancel every timer (plugin unload).
+   *
+   * Timers not yet fired simply go away. Work already in flight is told to stop
+   * at its next checkpoint — `await settle()` afterwards to know it has.
+   */
   stop(): void {
+    this.stopped = true;
     for (const id of [...this.timers.keys()]) this.disarm(id);
   }
 }

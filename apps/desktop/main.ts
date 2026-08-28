@@ -10,6 +10,7 @@
  */
 
 import { Context } from "@cobble/kernel";
+import { openUrl } from "@cobble/core";
 import { applyBundle, baseBundle, type BundleConfig, desktopBundle } from "./src/bundles.ts";
 import { createServer } from "./src/server/http.ts";
 import { claimInstance, hasDesktop, installAppMenu, installTray } from "./src/desktop.ts";
@@ -116,21 +117,6 @@ function assertBooted(ctx: Context): void {
   );
 }
 
-/** Open the user's browser at `url` (`--server` mode convenience). */
-async function openBrowser(url: string): Promise<void> {
-  const command = Deno.build.os === "darwin"
-    ? { cmd: "open", args: [url] }
-    : Deno.build.os === "windows"
-    ? { cmd: "cmd", args: ["/c", "start", "", url] }
-    : { cmd: "xdg-open", args: [url] };
-  try {
-    await new Deno.Command(command.cmd, { args: command.args, stdout: "null", stderr: "null" })
-      .output();
-  } catch {
-    // No browser available; the URL was printed either way.
-  }
-}
-
 if (import.meta.main) {
   const args = Deno.args;
   const flag = (name: string): string | undefined => {
@@ -157,7 +143,7 @@ if (import.meta.main) {
   if (lock.existing) {
     console.log(`Cobble is already running at ${lock.existing}`);
     await fetch(`${lock.existing}/api/meta`).catch(() => {});
-    if (!serverMode) await openBrowser(lock.existing);
+    if (!serverMode) await openUrl(lock.existing);
     await shutdown();
     Deno.exit(0);
   }
@@ -196,6 +182,6 @@ if (import.meta.main) {
       quit: () => void stop(),
     }, new URL("./icons/icon.png", import.meta.url).pathname);
   } else if (!noOpen) {
-    await openBrowser(url);
+    await openUrl(url);
   }
 }

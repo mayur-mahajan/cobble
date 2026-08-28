@@ -38,8 +38,13 @@ jobs:
       - name: layer discipline
         run: deno run -A scripts/check-layers.ts
 
+      # `deno task test` carries the sanitizers, which are off by default in
+      # Deno and are what make a dangling timer or an unfinished async op fail
+      # on every platform rather than only on the slowest one. `--trace-leaks`
+      # costs nothing until something leaks and then names the line that
+      # started it — worth it here, where nobody can attach a debugger.
       - name: test
-        run: deno task test
+        run: deno task test --trace-leaks
 
       - name: bundle ui
         run: deno task bundle:ui

@@ -70,9 +70,35 @@ interface FakeClock {
   cleanup: () => Promise<void>;
 }
 
-async function fakeClock(startAt = START): Promise<FakeClock> {
+/**
+ * A KV with latency, for reproducing a slow runner on a fast one.
+ *
+ * Windows CI is enough slower at KV than Linux that a fire was still in
+ * progress when teardown closed the store — the failure this file's harness
+ * used to be able to produce only there.
+ */
+function slowKv(kv: Deno.Kv, ms: number): Deno.Kv {
+  return new Proxy(kv, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (prop !== "get" && prop !== "set") {
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+      return async (...args: unknown[]) => {
+        await new Promise((r) => setTimeout(r, ms));
+        return (value as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  }) as Deno.Kv;
+}
+
+async function fakeClock(
+  startAt = START,
+  options: { kvLatencyMs?: number } = {},
+): Promise<FakeClock> {
   const dir = await Deno.makeTempDir({ prefix: "cobble-cron-" });
-  const kv = await Deno.openKv(join(dir, "kv.db"));
+  const store = await Deno.openKv(join(dir, "kv.db"));
+  const kv = options.kvLatencyMs ? slowKv(store, options.kvLatencyMs) : store;
   const runs: string[] = [];
 
   let now = startAt;
@@ -106,6 +132,12 @@ async function fakeClock(startAt = START): Promise<FakeClock> {
     },
     // Step in chunks, because the scheduler deliberately re-arms far-future
     // jobs in ≤12h slices; jumping the clock in one leap would skip the chain.
+    //
+    // Every step drains through `settle()` rather than sleeping. A fixed sleep
+    // here is a bet on how long a few KV round-trips take, and Windows CI does
+    // not honour it: the fire was still running at `cleanup()`, the KV closed
+    // under it, and the rejection arrived from a timer as an uncaught
+    // `BadResource` that failed the whole module.
     advance: async (ms) => {
       const target = now.getTime() + ms;
       const CHUNK = 6 * 60 * 60 * 1000;
@@ -119,14 +151,17 @@ async function fakeClock(startAt = START): Promise<FakeClock> {
             timers.delete(handle);
             timer.fn();
           }
-          await new Promise((r) => setTimeout(r, 5));
+          await scheduler.settle();
           if (![...timers.values()].some((t) => t.fireAt <= now.getTime())) break;
         }
       }
     },
     cleanup: async () => {
+      // Drain before stopping, so a fire in progress finishes against a KV that
+      // is still open.
+      await scheduler.settle();
       scheduler.stop();
-      kv.close();
+      store.close();
       await Deno.remove(dir, { recursive: true });
     },
   };
@@ -165,6 +200,23 @@ Deno.test("a job fires when its time arrives, then re-arms", async () => {
 
     await c.advance(24 * HOUR);
     assertEquals(c.runs.length, 2, "the job re-armed for the next day");
+  } finally {
+    await c.cleanup();
+  }
+});
+
+Deno.test("a fire slower than the teardown still lands before the KV closes", async () => {
+  // The regression: with a fixed sleep in `advance()` this fire was still
+  // running at `cleanup()`, and closing the KV under it produced an uncaught
+  // BadResource from a timer — failing every test in the file, on Windows only.
+  const c = await fakeClock(START, { kvLatencyMs: 25 });
+  try {
+    const added = await c.scheduler.add(job());
+    await c.advance(2 * HOUR);
+
+    assertEquals(c.runs, ["daily report"], "settle() waited for the run itself");
+    const stored = await c.scheduler.get(added.id);
+    assert(stored?.lastRun, "and for the write that records it");
   } finally {
     await c.cleanup();
   }

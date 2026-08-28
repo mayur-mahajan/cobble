@@ -7,6 +7,7 @@
  */
 
 import type { CredentialsService } from "../credentials.ts";
+import { openUrl } from "../platform/open-url.ts";
 
 export interface StoredTokens {
   access_token: string;
@@ -17,23 +18,8 @@ export interface StoredTokens {
 }
 
 /** Open a URL in the user's default browser. */
-export async function openBrowser(url: string): Promise<boolean> {
-  const command = Deno.build.os === "darwin"
-    ? { cmd: "open", args: [url] }
-    : Deno.build.os === "windows"
-    ? { cmd: "cmd", args: ["/c", "start", "", url] }
-    : { cmd: "xdg-open", args: [url] };
-
-  try {
-    const result = await new Deno.Command(command.cmd, {
-      args: command.args,
-      stdout: "null",
-      stderr: "null",
-    }).output();
-    return result.success;
-  } catch {
-    return false;
-  }
+export function openBrowser(url: string): Promise<boolean> {
+  return openUrl(url);
 }
 
 export interface LoopbackResult {

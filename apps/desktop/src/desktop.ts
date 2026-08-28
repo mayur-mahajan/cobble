@@ -7,6 +7,7 @@
  */
 
 import { definePlugin, type Disposer } from "@cobble/kernel";
+import { openUrl } from "@cobble/core";
 
 /** Notifications are suppressed while the window has focus (§13.4). */
 const SLOW_TURN_MS = 30_000;
@@ -240,15 +241,5 @@ export function installAppMenu(actions: { quit: () => void }): Disposer {
 }
 
 export async function openExternal(url: string): Promise<void> {
-  const command = Deno.build.os === "darwin"
-    ? { cmd: "open", args: [url] }
-    : Deno.build.os === "windows"
-    ? { cmd: "cmd", args: ["/c", "start", "", url] }
-    : { cmd: "xdg-open", args: [url] };
-  try {
-    await new Deno.Command(command.cmd, { args: command.args, stdout: "null", stderr: "null" })
-      .output();
-  } catch {
-    // No handler available.
-  }
+  await openUrl(url);
 }

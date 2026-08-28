@@ -573,6 +573,81 @@ The desktop shell and the browser both speak the same WebSocket protocol against
 The split matters: a client that missed every `delta` frame still renders the
 correct thread from `record` frames alone.
 
+## Platform seams
+
+Everything Cobble does differently per OS ends in an exec — `osascript`,
+`zenity`, `powershell`, `security`, `secret-tool` — and that exec is the part a
+Linux CI runner can never execute. So the OS-specific knowledge is isolated in
+`packages/core/src/platform/`, behind interfaces, and the shared code calls it
+through them.
+
+Three seams live here today: the folder picker, the keychain, and opening a URL.
+`src/tools/shell.ts` (`cmd.exe` vs a POSIX shell, and how a process tree is
+killed) and `src/credentials.ts` (no POSIX modes on Windows) still branch inline
+and are the remaining candidates — moving them is worthwhile for the same
+reason, and not yet done.
+
+```
+packages/core/src/platform/
+  exec.ts                the Exec seam: what a platform module gets instead of Deno.Command
+  open-url.ts            openUrl(url, os, exec) — one implementation for three callers
+  folder/picker.ts       FolderPicker + DialogUnavailable — the contract
+  folder/{macos,linux,windows}.ts
+  folder/mod.ts          pickerFor(os)
+  keychain/backend.ts    SecretBackend + KeychainDeps — the contract
+  keychain/{macos,linux,windows}.ts
+  keychain/mod.ts        keychainFor(os, deps)
+```
+
+### `Exec` — the one way out to a program
+
+```ts
+type Exec = (command: string, args: string[], options?: ExecOptions) => Promise<ExecResult>;
+```
+
+`spawn` is the real implementation. Output is returned **raw**: trimming belongs
+to whoever parses it, because the difference between `\n` and `\r\n` is itself
+platform behaviour worth asserting.
+
+### `FolderPicker` — `src/dialog.ts` calls it
+
+```ts
+interface FolderPicker {
+  readonly os: typeof Deno.build.os;
+  command(request: FolderRequest, exec: Exec): Promise<FolderCommand>;
+  parse(result: ExecResult): string | undefined; // undefined = the person cancelled
+}
+```
+
+Three steps, and only the middle one needs a machine: build the command, run it,
+read the result. `chooseFolder` owns the middle and the error mapping; each
+platform owns the two ends. `command` takes `exec` because Linux has to look
+before it leaps — it has two possible pickers and neither is guaranteed present.
+
+### `SecretBackend` — `src/keychain.ts` calls it
+
+```ts
+interface KeychainDeps {
+  index: Index;
+  store: FileStore;
+  exec: Exec;
+}
+function keychainFor(os, deps): SecretBackend | undefined;
+```
+
+All three vaults take the same dependency even though only Windows uses
+`store`, so the registry is a lookup rather than a switch. `chooseBackend` is
+shared: it round-trips a canary through whichever backend the registry returns
+and falls back to the file when the platform tool is missing or refuses.
+
+### Why the seams take `os` and `exec`
+
+Both are parameters with real defaults, not configuration. Passing them is how a
+test drives another platform's code path without that platform:
+`chooseFolder(options, "windows", fakeExec)` runs the PowerShell branch on
+Linux and asserts the script it built. That is the difference between a bug
+found by `deno task test` and a bug found by a Windows user.
+
 ## Observability
 
 Every I/O-performing service method opens a span named `cobble.<service>.<op>`.

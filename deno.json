@@ -66,7 +66,9 @@
     "**/node_modules"
   ],
   "tasks": {
-    "test": "deno test -A",
+    "test": "deno test -A --sanitize-ops --sanitize-resources",
+    "test:stress": "deno test -A --sanitize-ops --sanitize-resources --shuffle --parallel",
+    "verify": "deno fmt --check && deno lint && deno task check && deno task layers && deno task test",
     "check": "deno check .",
     "layers": "deno run -A scripts/check-layers.ts",
     "dev": "deno desktop --hmr -A --include packages/ai/catalog --include packages/skills/builtin --include packages/agent/builtin --include apps/desktop/ui --include apps/desktop/static --include apps/desktop/icons apps/desktop/main.ts",

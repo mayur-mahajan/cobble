@@ -253,9 +253,15 @@ Deno.test("ls lists entries with directories first", async () => {
 Deno.test("glob finds files newest first", async () => {
   const s = await sandbox();
   try {
+    // Stamped rather than raced. Sleeping between two writes and trusting the
+    // filesystem to notice is a bet on timestamp granularity, which differs per
+    // platform; `Deno.utime` states the ordering the sort is meant to use.
     await Deno.writeTextFile(join(s.dir, "old.ts"), "");
-    await new Promise((r) => setTimeout(r, 20));
     await Deno.writeTextFile(join(s.dir, "new.ts"), "");
+    const older = new Date("2026-01-01T00:00:00Z");
+    const newer = new Date("2026-01-01T00:01:00Z");
+    await Deno.utime(join(s.dir, "old.ts"), older, older);
+    await Deno.utime(join(s.dir, "new.ts"), newer, newer);
 
     const result = textOf(await s.call(globTool, { pattern: "*.ts" }));
     const lines = result.split("\n");

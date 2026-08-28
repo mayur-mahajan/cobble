@@ -32,10 +32,34 @@ export {
 export {
   chooseFolder,
   DialogUnavailable,
+  type FolderCommand,
   type FolderDialogOptions,
+  type FolderPicker,
+  type FolderRequest,
   psQuote,
   quote,
 } from "./src/dialog.ts";
+
+// The platform seam (docs/architecture.md § Platform). Shared code calls a
+// platform through one of these; `Exec` is what makes any of them testable
+// from any machine.
+export {
+  type Exec,
+  type ExecOptions,
+  type ExecResult,
+  present,
+  spawn,
+} from "./src/platform/exec.ts";
+export { openUrl, openUrlCommand } from "./src/platform/open-url.ts";
+export { linuxPicker, macosPicker, pickerFor, windowsPicker } from "./src/platform/folder/mod.ts";
+export {
+  dpapiBackend,
+  type KeychainDeps,
+  keychainFor,
+  macosBackend,
+  secretServiceBackend,
+  SERVICE,
+} from "./src/platform/keychain/mod.ts";
 
 export {
   chooseBackend,

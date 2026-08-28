@@ -119,7 +119,13 @@ export const cronPlugin = definePlugin<CronConfig | undefined>({
     });
 
     ctx.provide("cron", scheduler);
-    ctx.effect(() => () => scheduler.stop(), "cron timers");
+    // Disposal waits for a fire already under way: the KV closes when the
+    // sessions fiber unwinds just after this one, and a half-finished fire
+    // would then reject from a timer, where nothing can catch it.
+    ctx.effect(() => async () => {
+      scheduler.stop();
+      await scheduler.settle();
+    }, "cron timers");
 
     registerTools(
       ctx,

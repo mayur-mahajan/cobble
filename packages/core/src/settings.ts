@@ -171,21 +171,15 @@ export const settingsPlugin = definePlugin({
       await writeJsonAtomic(path, current);
     }
 
-    /** Suppress the watcher event caused by our own write. */
-    let writing = false;
-
     const apply = async (next: Settings): Promise<Settings> => {
       const previous = current;
       current = SettingsSchema.parse(next);
-      writing = true;
-      try {
-        await writeJsonAtomic(path, current);
-      } finally {
-        // The fs watcher can lag the rename; hold the flag briefly.
-        setTimeout(() => {
-          writing = false;
-        }, 50);
-      }
+      // `current` is updated before the write, so the watcher event this causes
+      // re-reads identical content and stops there. That comparison is what
+      // makes a self-triggered reload a no-op; a timed "we are writing" flag
+      // was only saving the read, and it swallowed any genuine external edit
+      // that happened to land inside its window.
+      await writeJsonAtomic(path, current);
       ctx.emit("settings/changed", current, previous);
       return current;
     };
@@ -206,7 +200,6 @@ export const settingsPlugin = definePlugin({
         for await (const event of watcher) {
           if (!event.paths.includes(path)) continue;
           if (event.kind !== "modify" && event.kind !== "create") continue;
-          if (writing) continue;
           // Editors write in bursts; settle before re-reading.
           clearTimeout(timer);
           timer = setTimeout(async () => {

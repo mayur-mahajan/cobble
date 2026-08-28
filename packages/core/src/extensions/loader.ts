@@ -7,6 +7,7 @@
  */
 
 import { join, toFileUrl } from "@std/path";
+import { encodeHex } from "@std/encoding/hex";
 import type { Context, Fiber } from "@cobble/kernel";
 import type { Plugin } from "@cobble/kernel";
 import { type ExtensionInfo, type Manifest, ManifestSchema } from "./manifest.ts";
@@ -148,9 +149,14 @@ export class Extensions implements ExtensionService {
     const entryPath = join(dir, manifest.entry);
     let module: { default?: unknown };
     try {
-      const stat = await Deno.stat(entryPath);
-      // Cache-buster so a reload really re-imports the file.
-      const url = `${toFileUrl(entryPath).href}?v=${stat.mtime?.getTime() ?? Date.now()}`;
+      // Cache-buster so a reload really re-imports the file. It keys on the
+      // content rather than the mtime: two writes inside the same millisecond
+      // are indistinguishable by mtime, and a repeated URL is served from the
+      // module cache — the edit would silently not take. Unchanged content
+      // still yields the same URL, so an unchanged extension is not
+      // re-instantiated on every scan.
+      const digest = await crypto.subtle.digest("SHA-1", await Deno.readFile(entryPath));
+      const url = `${toFileUrl(entryPath).href}?v=${encodeHex(new Uint8Array(digest))}`;
       module = await import(url);
     } catch (error) {
       this.fail(manifest.name, dir, `could not import ${manifest.entry}: ${error}`);

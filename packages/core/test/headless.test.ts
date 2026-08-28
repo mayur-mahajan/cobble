@@ -97,8 +97,9 @@ Deno.test("headless: allow-always persists a rule to settings.json", async () =>
     assertEquals(rules.length, 1);
     assertEquals(rules[0]!.tool, "write");
     assertEquals(rules[0]!.action, "allow");
-    // Generalised to the containing directory, not the single file.
-    assert(rules[0]!.specifier!.endsWith("/**"), rules[0]!.specifier);
+    // Generalised to the containing directory, not the single file. The
+    // specifier is a real resolved path, so its separator is the platform's.
+    assert(/[/\\]\*\*$/.test(rules[0]!.specifier!), rules[0]!.specifier);
   } finally {
     await w.cleanup();
   }

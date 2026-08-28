@@ -52,7 +52,16 @@ export async function boot(options: BootOptions = {}): Promise<BootResult> {
     ...options.plugins,
   });
   await ctx.settle();
-  assertBooted(ctx);
+  try {
+    assertBooted(ctx);
+  } catch (error) {
+    // Whatever did come up is still running — a KV handle, file watchers. Leave
+    // the realm stopped rather than half-alive, or the caller cannot even clean
+    // up the home directory it just booted against.
+    // Never let a teardown problem mask why the boot actually failed.
+    await ctx.stop().catch(() => {});
+    throw error;
+  }
 
   const desktop = options.desktop ?? hasDesktop();
   const { handler, dispose } = createServer({ ctx, version: VERSION, desktop });

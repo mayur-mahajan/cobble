@@ -130,12 +130,13 @@ Deno.test("hot reload swaps the behaviour", async () => {
       text: "first",
     });
 
-    // Rewrite and reload; the cache-buster must defeat the module cache.
+    // Rewrite and reload; the cache-buster must defeat the module cache. The
+    // two bodies are the same length and are written back to back, so this only
+    // passes if the buster keys on content rather than on mtime or size.
     await Deno.writeTextFile(
       join(h.extDir, "fixture", "main.ts"),
       toolExtension("second"),
     );
-    await new Promise((r) => setTimeout(r, 10)); // ensure a distinct mtime
     await h.ctx.extensions.reload("fixture");
 
     assertEquals((await callTool(h.ctx, "fixture_tool")).content[0], {

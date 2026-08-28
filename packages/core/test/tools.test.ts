@@ -335,7 +335,12 @@ Deno.test("shell merges stdout and stderr and reports the exit code", async () =
     assert(!ok.isError);
     assertStringIncludes(textOf(ok), "hello");
 
-    const bad = await s.call(shellTool, { command: "echo oops >&2; exit 3" });
+    // cmd.exe separates commands with `&`, not `;` — the POSIX line runs as a
+    // single echo there and exits 0, which is not what this is testing.
+    const failing = Deno.build.os === "windows"
+      ? "echo oops 1>&2 & exit 3"
+      : "echo oops >&2; exit 3";
+    const bad = await s.call(shellTool, { command: failing });
     assertEquals(bad.isError, true);
     assertStringIncludes(textOf(bad), "oops");
     assertStringIncludes(textOf(bad), "Exit code 3");

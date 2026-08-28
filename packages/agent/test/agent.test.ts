@@ -1,7 +1,7 @@
 /** Profiles, scoping, and the AGENTS.md chain (PLAN.md §10). */
 
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { join, resolve } from "@std/path";
 import { Context } from "@cobble/kernel";
 import { aiPlugin, Catalog } from "@cobble/ai";
 import { MOCK_CATALOG_YAML, MockProvider, type ScriptedStep } from "@cobble/ai/testing";
@@ -206,13 +206,20 @@ Deno.test("the assembled prompt puts body, environment, then AGENTS.md in order"
 // ── AGENTS.md chain ───────────────────────────────────────────────────────────
 
 Deno.test("the discovery chain runs global first, nearest-to-cwd last", () => {
-  const chain = discoveryChain("/home/me/proj/sub", "/home/me", "/home/me/.cobble");
-  assertEquals(chain[0], "/home/me/.cobble");
-  assertEquals(chain.at(-1), "/home/me/proj/sub");
-  assertEquals(chain.at(-2), "/home/me/proj");
-  // Stops at the HOME boundary rather than walking to /.
-  assertEquals(chain.includes("/"), false);
-  assertEquals(chain.includes("/home"), false);
+  // The chain resolves what it is given, so the expectations are resolved too —
+  // on Windows these same POSIX paths come back rooted at the current drive.
+  const globalDir = resolve("/home/me/.cobble");
+  const home = resolve("/home/me");
+  const project = resolve("/home/me/proj");
+  const sub = resolve("/home/me/proj/sub");
+
+  const chain = discoveryChain(sub, home, globalDir);
+  assertEquals(chain[0], globalDir);
+  assertEquals(chain.at(-1), sub);
+  assertEquals(chain.at(-2), project);
+  // Stops at the HOME boundary rather than walking to the root.
+  assertEquals(chain.includes(resolve("/")), false);
+  assertEquals(chain.includes(resolve("/home")), false);
 });
 
 Deno.test("AGENTS.md files concatenate with headers, nearest last", async () => {

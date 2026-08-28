@@ -9,6 +9,7 @@ import type { Context } from "@cobble/kernel";
 import { BASE_TOOLS } from "@cobble/agent";
 import { chooseFolder, describeSchedule, DialogUnavailable, estimateTokens } from "@cobble/core";
 import { availableModels, configuredProviders } from "@cobble/ai";
+import { AttachmentUnavailable, fetchDropped } from "./attachments.ts";
 import {
   type AgentsResponse,
   type CommandsResponse,
@@ -225,6 +226,25 @@ export async function handleApi(
       if (error instanceof DialogUnavailable) {
         return json({ supported: false, reason: error.message }, 501);
       }
+      throw error;
+    }
+  }
+
+  // A drop gives the page a URL it cannot read itself: `file://` is off-limits
+  // from an http origin, and a remote image is subject to CORS (§12.4).
+  if (segments[0] === "attachments" && segments[1] === "fetch" && method === "POST") {
+    const input = await readJson<{ url?: string }>(request);
+    if (!input.url) return badRequest("url is required");
+    try {
+      const attachment = await fetchDropped(input.url);
+      return new Response(attachment.bytes as BodyInit, {
+        headers: {
+          "content-type": attachment.mediaType,
+          "x-attachment-name": encodeURIComponent(attachment.name),
+        },
+      });
+    } catch (error) {
+      if (error instanceof AttachmentUnavailable) return badRequest(error.message);
       throw error;
     }
   }

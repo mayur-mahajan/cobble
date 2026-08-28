@@ -58,8 +58,10 @@ export function Sidebar() {
       {/* Product identity, then the profile it is currently wearing. */}
       <div style={{ padding: "var(--sp-3) var(--sp-3) var(--sp-2)" }}>
         <div className="row" style={{ gap: "var(--sp-2)", padding: "0 var(--sp-1)" }}>
-          <Mark size={18} />
-          <span style={{ fontWeight: 600, letterSpacing: -0.2 }}>Cobble</span>
+          <Mark size={22} />
+          <span style={{ fontWeight: 600, fontSize: "var(--fs-3)", letterSpacing: -0.2 }}>
+            Cobble
+          </span>
         </div>
 
         <div className="row" style={{ marginTop: "var(--sp-2)", gap: 6 }}>

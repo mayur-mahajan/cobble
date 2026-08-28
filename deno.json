@@ -72,7 +72,7 @@
     "dev": "deno desktop --hmr -A --include packages/ai/catalog --include packages/skills/builtin --include packages/agent/builtin --include apps/desktop/ui --include apps/desktop/static --include apps/desktop/icons apps/desktop/main.ts",
     "dev:server": "deno run -A apps/desktop/main.ts --server",
     "bundle:ui": "deno bundle --platform browser --minify apps/desktop/ui/main.tsx -o apps/desktop/static/app.js",
-    "build": "deno task icons && deno task bundle:ui && deno desktop -A --include packages/ai/catalog --include packages/skills/builtin --include packages/agent/builtin --include apps/desktop/ui --include apps/desktop/static --include apps/desktop/icons apps/desktop/main.ts -o Cobble",
+    "build": "deno task icons && deno task bundle:ui && deno desktop -A --include packages/ai/catalog --include packages/skills/builtin --include packages/agent/builtin --include apps/desktop/ui --include apps/desktop/static --include apps/desktop/icons apps/desktop/main.ts",
     "icons": "deno run -A scripts/make-mark-svg.ts && deno run -A scripts/make-icons.ts",
     "icon:svg": "deno run -A scripts/make-mark-svg.ts",
     "build:server": "deno task bundle:ui && deno compile -A --unstable-kv --include apps/desktop/ui --include apps/desktop/static --include packages/skills/builtin --include packages/agent/builtin --include packages/ai/catalog -o dist/cobble apps/desktop/main.ts",

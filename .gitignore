@@ -2,5 +2,13 @@ apps/desktop/static/
 dist/
 node_modules/
 Cobble.app
+Cobble.dmg
+Cobble.msi
+Cobble.AppImage
+Cobble.exe
+Cobble/
+Cobble.so
+Cobble.dll
+Cobble.dylib
 desktop.dylib
 .DS_Store

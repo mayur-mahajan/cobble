@@ -53,6 +53,11 @@
         "linux": "./apps/desktop/icons/icon.png"
       }
     },
+    "output": {
+      "macos": "./Cobble.app",
+      "windows": "./Cobble.msi",
+      "linux": "./Cobble.AppImage"
+    },
     "release": {
       "baseUrl": "https://github.com/cobble-app/cobble/releases/latest/download"
     }

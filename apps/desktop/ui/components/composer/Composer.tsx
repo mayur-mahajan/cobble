@@ -15,6 +15,7 @@ import { CommandPopup } from "./CommandPopup.tsx";
 import {
   buildParts,
   type ComposerAttachment,
+  droppedUrl,
   isSupportedImage,
   makePaste,
   MAX_IMAGES,
@@ -69,13 +70,46 @@ export function Composer() {
     const accepted: ComposerAttachment[] = [];
     for (const file of files) {
       if (imageCount.current >= MAX_IMAGES) break;
-      if (!isSupportedImage(file)) continue;
       const attachment = await readImage(file, imageCount.current + 1);
       if (!attachment) continue;
       imageCount.current++;
       accepted.push(attachment);
     }
     if (accepted.length > 0) setAttachments((current) => [...current, ...accepted]);
+    return accepted.length;
+  }, []);
+
+  /**
+   * A dropped URL the page cannot read itself. The server fetches it; the bytes
+   * then go through exactly the path the attachment button uses, so the chip
+   * and preview are identical. Anything that is not an image falls back to the
+   * URL as text rather than vanishing.
+   */
+  const addDroppedUrl = useCallback(async (url: string) => {
+    let added = 0;
+    try {
+      const response = await fetch("/api/attachments/fetch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      if (response.ok) {
+        const blob = await response.blob();
+        const name = decodeURIComponent(response.headers.get("x-attachment-name") ?? "dropped");
+        added = await addImages([new File([blob], name, { type: blob.type })]);
+      }
+    } catch {
+      // Offline, or the server refused it; the fallback below still applies.
+    }
+    if (added === 0) setText((current) => (current ? `${current} ${url}` : url));
+  }, [addImages]);
+
+  /** Large text becomes a chip so the box stays readable (§12.4). */
+  const chipText = useCallback((value: string) => {
+    pasteCount.current++;
+    const attachment = makePaste(value, pasteCount.current);
+    setAttachments((current) => [...current, attachment]);
+    setText((current) => (current ? `${current} ${attachment.label}` : attachment.label));
   }, []);
 
   const submit = useCallback(() => {
@@ -133,12 +167,8 @@ export function Composer() {
     const pasted = event.clipboardData.getData("text");
     if (!shouldChipPaste(pasted)) return;
 
-    // Large pastes become a chip so the box stays readable (§12.4).
     event.preventDefault();
-    pasteCount.current++;
-    const attachment = makePaste(pasted, pasteCount.current);
-    setAttachments((current) => [...current, attachment]);
-    setText((current) => (current ? `${current} ${attachment.label}` : attachment.label));
+    chipText(pasted);
   };
 
   const removeAttachment = (id: string) => {
@@ -156,13 +186,44 @@ export function Composer() {
     <div
       onDragOver={(event) => {
         event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(event) => {
-        event.preventDefault();
         setDragging(false);
-        void addImages([...event.dataTransfer.files]);
+
+        // Accept the drop before reading it. WebKitGTK reports dropEffect=none
+        // and hands back empty strings for every flavour until the page has
+        // claimed it — and there is no default to preserve in any case, since
+        // the window-level guard in `lib/chrome.ts` cancels every drop it sees.
+        event.preventDefault();
+        const dt = event.dataTransfer;
+
+        const files = [...dt.files];
+        if (files.length > 0) {
+          void addImages(files);
+          return;
+        }
+
+        // No `File` objects — the platform handed over a URL instead (§12.4).
+        const html = dt.getData("text/html");
+        const url = droppedUrl({
+          uriList: dt.getData("text/uri-list"),
+          html,
+          plain: dt.getData("text/plain"),
+        });
+        if (url) {
+          void addDroppedUrl(url);
+          return;
+        }
+
+        // Dropped text: same treatment as a paste, chipped when it is large.
+        const dropped = dt.getData("text/plain");
+        if (!dropped) return;
+        if (shouldChipPaste(dropped)) chipText(dropped);
+        else setText((current) => (current ? `${current} ${dropped}` : dropped));
+        textarea.current?.focus();
       }}
       style={{
         background: dragging ? "var(--accent-soft)" : "var(--surface)",

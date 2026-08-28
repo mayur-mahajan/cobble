@@ -27,9 +27,27 @@ self-updates from the same channel.
 ```sh
 git clone https://github.com/cobble-app/cobble
 cd cobble
-deno task build          # produces ./Cobble (a desktop app)
+deno task build          # the desktop app for this platform
 deno task build:server   # produces ./dist/cobble (headless, --server mode)
 ```
+
+`deno task build` writes whatever `desktop.output` in
+[`apps/desktop/deno.json`](apps/desktop/deno.json) names for the host — the
+extension picks the format, so `Cobble.app` on macOS, `Cobble.msi` on Windows,
+`Cobble.AppImage` on Linux.
+
+**Linux: NVIDIA on Wayland.** The window is WebKitGTK, which on a Wayland
+session with NVIDIA's proprietary driver can fail at startup with
+`Error 71 (Protocol error) dispatching to Wayland display`. That is an
+explicit-sync bug in the layers below the app rather than a Cobble setting;
+launch with that path disabled:
+
+```sh
+__NV_DISABLE_EXPLICIT_SYNC=1 ./Cobble.AppImage   # from a release
+__NV_DISABLE_EXPLICIT_SYNC=1 deno task dev       # from source
+```
+
+Only that combination is affected — AMD, Intel, and X11 sessions need nothing.
 
 ## Quickstart
 

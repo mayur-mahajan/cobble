@@ -22,21 +22,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # `build` is what `deno desktop -o` emits — the extension picks the
+          # format, and no extension yields a bare directory. macOS builds the
+          # .app so the signing steps have something to sign; the .dmg is made
+          # afterwards, from the notarised bundle.
           - os: macos-latest
             label: macos-arm64
             target: aarch64-apple-darwin
+            build: Cobble.app
             artifact: Cobble.dmg
           - os: macos-13
             label: macos-x64
             target: x86_64-apple-darwin
+            build: Cobble.app
             artifact: Cobble.dmg
           - os: windows-latest
             label: windows-x64
             target: x86_64-pc-windows-msvc
+            build: Cobble.msi
             artifact: Cobble.msi
           - os: ubuntu-latest
             label: linux-x64
             target: x86_64-unknown-linux-gnu
+            build: Cobble.AppImage
             artifact: Cobble.AppImage
     runs-on: ${{ matrix.os }}
 
@@ -64,7 +72,7 @@ jobs:
             --include apps/desktop/ui \
             --include apps/desktop/static \
             --include apps/desktop/icons \
-            apps/desktop/main.ts --target ${{ matrix.target }} -o Cobble
+            apps/desktop/main.ts --target ${{ matrix.target }} -o ${{ matrix.build }}
         shell: bash
 
       # The headless binary backs `--server` mode and the smoke test (§14.6).
@@ -115,6 +123,15 @@ jobs:
           xcrun stapler staple Cobble.app
           rm notary.p8
 
+      # Unconditional: the .dmg is what ships, signed or not. It is built from
+      # Cobble.app rather than by `deno desktop -o Cobble.dmg` so that whatever
+      # the two steps above did to the bundle is what ends up inside it.
+      - name: Build the disk image
+        if: startsWith(matrix.os, 'macos')
+        run: |
+          hdiutil create -volname Cobble -srcfolder Cobble.app \
+            -ov -format UDZO Cobble.dmg
+
       # ── Windows signing (§14.4), also secret-gated ────────────────────────
       - name: Sign (Windows)
         if: matrix.os == 'windows-latest' && env.WINDOWS_CERTIFICATE != ''
@@ -125,7 +142,7 @@ jobs:
         run: |
           [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
           & signtool sign /f cert.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD `
-            /tr http://timestamp.digicert.com /td sha256 /fd sha256 Cobble.exe
+            /tr http://timestamp.digicert.com /td sha256 /fd sha256 Cobble.msi
           Remove-Item cert.pfx
 
       # ── Post-build smoke test (§14.7) ─────────────────────────────────────
@@ -133,15 +150,19 @@ jobs:
         shell: bash
         run: deno run -A scripts/smoke-binary.ts
 
+      # Every path here is required. The previous version masked each copy with
+      # `|| true`, so a target that built nothing shippable still went green.
       - name: Package
         shell: bash
         run: |
           mkdir -p out
-          cp -R Cobble.app out/ 2>/dev/null || true
-          cp Cobble.exe out/ 2>/dev/null || true
-          cp Cobble out/ 2>/dev/null || true
-          cp dist/cobble out/cobble-${{ matrix.label }} 2>/dev/null || true
-          cp dist/cobble.exe out/cobble-${{ matrix.label }}.exe 2>/dev/null || true
+          cp -R "${{ matrix.artifact }}" out/
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            cp dist/cobble.exe "out/cobble-${{ matrix.label }}.exe"
+          else
+            cp dist/cobble "out/cobble-${{ matrix.label }}"
+          fi
+          ls -la out/
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

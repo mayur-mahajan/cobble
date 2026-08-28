@@ -207,12 +207,14 @@ e2e("no message can make the thread scroll sideways", async () => {
     });
     await ctx.page.evaluate(`document.querySelector('[data-tool="shell"]')?.click()`);
 
-    // Nothing in the thread may be wider than the box holding it, except boxes
-    // that scroll on purpose (a code block, a table).
+    // Nothing in the thread may be wider than the box holding it, unless the box
+    // handles the excess on purpose — `auto` scrolls it (a code block, a table)
+    // and `hidden` clips it (a title truncated to an ellipsis). Only `visible`
+    // lets content escape and push the layout sideways, which is the bug here.
     const overflowing = await ctx.page.evaluate(`
       JSON.stringify([...document.querySelectorAll("main *")]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
-        .filter((el) => getComputedStyle(el).overflowX !== "auto")
+        .filter((el) => getComputedStyle(el).overflowX === "visible")
         .map((el) => el.tagName.toLowerCase() + ":" + el.scrollWidth + "/" + el.clientWidth))
     `) as string;
     assertEquals(overflowing, "[]");

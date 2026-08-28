@@ -467,7 +467,6 @@ Deno.test("a tool call id arriving late is corrected on the assembled message", 
   // that opens it, so the provider starts the block with a placeholder.
   const provider = {
     id: "late",
-    // deno-lint-ignore require-await
     async *stream(): AsyncGenerator<StreamEvent> {
       yield { type: "start", model: { provider: "late", model: "m" } };
       yield { type: "tool-call-start", id: "0", toolCallId: "call_0", toolName: "search" };

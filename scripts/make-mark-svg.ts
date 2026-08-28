@@ -72,6 +72,15 @@ function round(value: number): number {
 if (import.meta.main) {
   await Deno.mkdir(dirname(OUT), { recursive: true });
   await Deno.writeTextFile(OUT, build());
+  // The geometry decides the line lengths, so the markup this emits is only
+  // accidentally `deno fmt` clean. Format it here rather than leave a
+  // regenerated icon failing the repo's fmt check.
+  const fmt = await new Deno.Command(Deno.execPath(), {
+    args: ["fmt", OUT],
+    stdout: "null",
+    stderr: "inherit",
+  }).output();
+  if (!fmt.success) throw new Error("deno fmt failed on the generated icon");
   console.log(`wrote ${OUT}`);
 }
 

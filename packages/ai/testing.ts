@@ -17,7 +17,6 @@ import {
   type ProviderEnv,
   type StreamEvent,
   type Usage,
-  ZERO_COST,
 } from "./src/types.ts";
 
 export interface ScriptedText {

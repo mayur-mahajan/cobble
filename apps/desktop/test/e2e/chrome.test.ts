@@ -8,7 +8,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import {
-  chromiumAvailable,
+  e2eAvailable,
   type E2EContext,
   newSession,
   sendMessage,
@@ -16,10 +16,10 @@ import {
   waitFor,
 } from "./harness.ts";
 
-const HAS_CHROMIUM = await chromiumAvailable();
+const CAN_RUN_E2E = await e2eAvailable();
 
 function e2e(name: string, fn: () => Promise<void>): void {
-  Deno.test({ name, ignore: !HAS_CHROMIUM, fn, sanitizeResources: false, sanitizeOps: false });
+  Deno.test({ name, ignore: !CAN_RUN_E2E, fn, sanitizeResources: false, sanitizeOps: false });
 }
 
 e2e("the surface does not rubber-band or scroll as a document", async () => {

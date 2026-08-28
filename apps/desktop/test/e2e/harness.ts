@@ -6,11 +6,15 @@
  * same code path as the desktop shell, this exercises the real app rather than
  * a stand-in.
  *
- * The browser is skipped when Chromium is unavailable, so `deno task test`
- * stays green on a machine that has never run these.
+ * The scenarios are skipped rather than failed when their prerequisites are
+ * missing — Chromium to drive, and a built `app.js` to drive it against — so
+ * `deno task test` stays green on a machine, or a CI job, that has never run
+ * `deno task bundle:ui`. The `e2e` job builds the bundle first, so that is the
+ * one place they are guaranteed to actually execute.
  */
 
 import { type Browser, launch, type Page } from "@astral/astral";
+import { fromFileUrl } from "@std/path";
 import { Catalog } from "@cobble/ai";
 import { MOCK_CATALOG_YAML, MockProvider, type ScriptedStep } from "@cobble/ai/testing";
 import { boot, type BootResult } from "../../main.ts";
@@ -36,7 +40,7 @@ function launchOptions() {
 }
 
 /** True when a Chromium the harness can drive is present. */
-export async function chromiumAvailable(): Promise<boolean> {
+async function chromiumAvailable(): Promise<boolean> {
   try {
     const browser = await launch(launchOptions());
     await browser.close();
@@ -44,6 +48,24 @@ export async function chromiumAvailable(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * True when the UI bundle the server serves has been built. Without it the page
+ * loads an empty shell, and every scenario dies waiting for a selector that can
+ * never appear — a 15s timeout per test that reads like a real regression.
+ */
+function bundleBuilt(): boolean {
+  try {
+    return Deno.statSync(fromFileUrl(new URL("../../static/app.js", import.meta.url))).isFile;
+  } catch {
+    return false;
+  }
+}
+
+/** True when both prerequisites for driving the app in a browser are present. */
+export async function e2eAvailable(): Promise<boolean> {
+  return bundleBuilt() && await chromiumAvailable();
 }
 
 export async function startE2E(steps: ScriptedStep[]): Promise<E2EContext> {

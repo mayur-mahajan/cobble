@@ -9,22 +9,15 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { AiError } from "@cobble/ai";
 import { join } from "@std/path";
-import {
-  chromiumAvailable,
-  newSession,
-  sendMessage,
-  startE2E,
-  threadText,
-  waitFor,
-} from "./harness.ts";
+import { e2eAvailable, newSession, sendMessage, startE2E, threadText, waitFor } from "./harness.ts";
 
-const HAS_CHROMIUM = await chromiumAvailable();
+const CAN_RUN_E2E = await e2eAvailable();
 
-/** Every scenario is skipped rather than failing where Chromium is absent. */
+/** Every scenario is skipped rather than failing where the browser or the bundle is absent. */
 function e2e(name: string, fn: () => Promise<void>): void {
   Deno.test({
     name,
-    ignore: !HAS_CHROMIUM,
+    ignore: !CAN_RUN_E2E,
     fn,
     sanitizeResources: false,
     sanitizeOps: false,

@@ -1,0 +1,14 @@
+# `deno fmt` writes and enforces LF, but the Windows CI runner checks out with
+# `core.autocrlf=true` by default — which rewrites every text file to CRLF and
+# fails the format check on all of them at once. Pin the working tree to LF on
+# every platform rather than loosening the check.
+* text=auto eol=lf
+
+# Not text: converted bytes would corrupt these.
+*.png binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+
+# Recorded provider streams, replayed byte for byte by the SSE fixtures.
+*.sse -text

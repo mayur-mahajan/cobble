@@ -9,9 +9,9 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { chromiumAvailable, MODEL, startE2E, waitFor } from "./harness.ts";
+import { e2eAvailable, MODEL, startE2E, waitFor } from "./harness.ts";
 
-const HAS_CHROMIUM = await chromiumAvailable();
+const CAN_RUN_E2E = await e2eAvailable();
 
 /** Records past 300 window to the last 200 (Thread.tsx). */
 const WINDOW_SIZE = 200;
@@ -19,7 +19,7 @@ const TOTAL_TURNS = 1000; // one user + one assistant record each
 
 Deno.test({
   name: "a 2k-record thread windows and stays interactive",
-  ignore: !HAS_CHROMIUM,
+  ignore: !CAN_RUN_E2E,
   sanitizeResources: false,
   sanitizeOps: false,
   fn: async () => {

@@ -3,13 +3,21 @@
  * Post-build smoke test (PLAN.md §14.7).
  *
  * Launches the built binary in `--server` mode, curls `/api/meta`, runs one
- * MockProvider turn over the WebSocket, and asserts a clean exit. This is what
+ * MockProvider turn over the WebSocket, loads an extension that imports every
+ * specifier on the extension allowlist, and asserts a clean exit. This is what
  * stops a release that compiles but cannot boot.
+ *
+ * The extension check is the half of the allowlist that only the binary can
+ * answer. From source, every specifier resolves off the network whether or not
+ * it is bundled; in a compiled binary only what the app itself imports is
+ * present. Without this, an entry that drifts out of the module graph would
+ * pass every test and break agent-authored extensions in the wild.
  *
  * Run: `deno run -A scripts/smoke-binary.ts [path/to/binary]`
  */
 
 import { dirname, fromFileUrl, join } from "@std/path";
+import { ALLOWED_IMPORTS } from "@cobble/core";
 
 const ROOT = dirname(dirname(fromFileUrl(import.meta.url)));
 
@@ -48,6 +56,64 @@ async function waitForServer(url: string, timeoutMs = 30_000): Promise<void> {
   throw new Error(`server did not come up at ${url} within ${timeoutMs}ms`);
 }
 
+/**
+ * An extension that imports every specifier `extension_create` advertises.
+ *
+ * It loads only if all of them are in the binary's module graph — which is the
+ * assertion. Each import is bound into `loaded` so the transpiler cannot elide
+ * it as unused.
+ */
+function importSurfaceExtension(): string {
+  const imports = ALLOWED_IMPORTS.map((specifier, i) => `import * as m${i} from "${specifier}";`);
+  const bindings = ALLOWED_IMPORTS.map((_, i) => `m${i}`);
+
+  return `${imports.join("\n")}
+import { z } from "zod";
+import { randomUUID } from "node:crypto";
+import { helper } from "./helper.ts";
+
+const loaded: unknown[] = [${bindings.join(", ")}, randomUUID, helper];
+
+export default {
+  name: "import-surface",
+  inject: ["tools"],
+  apply: (ctx) => {
+    const missing = loaded.findIndex((m) => m === undefined);
+    if (missing !== -1) throw new Error(\`import #\${missing} resolved to undefined\`);
+    ctx.effect(
+      () =>
+        ctx.tools.register({
+          name: "smoke_import_surface",
+          description: "Proves every allowed extension import resolves in the built binary",
+          parameters: z.object({}),
+          readOnly: true,
+          execute: () => Promise.resolve({ content: [{ type: "text", text: "ok" }] }),
+        }),
+      "tool smoke_import_surface",
+    );
+  },
+};
+`;
+}
+
+/** Plant the fixture in the temp home so `scan()` picks it up at boot. */
+async function writeImportSurfaceExtension(home: string): Promise<void> {
+  const dir = join(home, "extensions", "import-surface");
+  await Deno.mkdir(dir, { recursive: true });
+  await Deno.writeTextFile(join(dir, "helper.ts"), "export const helper = true;\n");
+  await Deno.writeTextFile(join(dir, "main.ts"), importSurfaceExtension());
+  await Deno.writeTextFile(
+    join(dir, "manifest.json"),
+    JSON.stringify({
+      name: "import-surface",
+      version: "0.1.0",
+      description: "Every specifier an agent-authored extension may import",
+      entry: "main.ts",
+      enabled: true,
+    }),
+  );
+}
+
 if (import.meta.main) {
   const binary = Deno.args[0] ?? defaultBinary();
 
@@ -59,6 +125,7 @@ if (import.meta.main) {
   const port = 8799;
   const url = `http://127.0.0.1:${port}`;
   const home = await Deno.makeTempDir({ prefix: "cobble-smoke-" });
+  await writeImportSurfaceExtension(home);
 
   const child = new Deno.Command(binary, {
     args: ["--server", "--port", String(port), "--no-open", "--home", home],
@@ -127,6 +194,23 @@ if (import.meta.main) {
       if (!names.includes(expected)) throw new Error(`missing command /${expected}`);
     }
     console.log(`commands ok · ${names.length} registered`);
+
+    // ── The extension import allowlist is real ──────────────────────────
+    const listed = await (await fetch(`${url}/api/extensions`)).json();
+    const surface = (listed.extensions as Array<
+      { name: string; status: string; error?: string; registered?: { tools: string[] } }
+    >).find((e) => e.name === "import-surface");
+    if (!surface) throw new Error("the import-surface extension was not discovered");
+    if (surface.status !== "active") {
+      throw new Error(
+        `an import on the extension allowlist is not in this binary — ${surface.error}. ` +
+          `Fix packages/core/src/extensions/imports.ts, or make the app import it.`,
+      );
+    }
+    if (!surface.registered?.tools.includes("smoke_import_surface")) {
+      throw new Error("import-surface loaded but registered no tool");
+    }
+    console.log(`extension imports ok · ${ALLOWED_IMPORTS.length} specifiers resolve`);
   } catch (error) {
     failure = error;
   } finally {

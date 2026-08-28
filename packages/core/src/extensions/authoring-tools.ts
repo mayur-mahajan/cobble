@@ -10,6 +10,7 @@ import { z } from "zod";
 import { defineTool, errorResult, type ToolResult } from "@cobble/loop";
 import type { ExtensionService } from "./loader.ts";
 import { validateExtensionCode } from "./loader.ts";
+import { allowedImportsSentence } from "./imports.ts";
 import { renderTemplate } from "./manifest.ts";
 import type { PermissionService } from "../permissions/service.ts";
 
@@ -25,7 +26,8 @@ export function createExtensionTools(deps: AuthoringDeps) {
     description:
       "Write a new extension that adds tools, commands, or hooks to this app. The code's " +
       "default export is a kernel plugin receiving `ctx`. Use this when a capability you need " +
-      "does not exist yet and would be useful again later. Requires the person's approval.",
+      "does not exist yet and would be useful again later. Requires the person's approval. " +
+      allowedImportsSentence(),
     parameters: z.object({
       name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "lowercase letters, digits, and dashes"),
       description: z.string().min(1).describe("One line, shown to the person when approving"),

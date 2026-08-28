@@ -27,6 +27,9 @@ export const TEMPLATE_MAIN_TS = `/**
  * The default export is a kernel plugin: it receives the context and may
  * register tools, commands, and hooks. Everything registered through \`ctx\` is
  * removed automatically when the extension is disabled or reloaded.
+ *
+ * Imports are limited to what the app already bundles — a release is a single
+ * binary and cannot download packages. The list is in docs/extension-api.md.
  */
 import { z } from "zod";
 

@@ -11,6 +11,7 @@ import { encodeHex } from "@std/encoding/hex";
 import type { Context, Fiber } from "@cobble/kernel";
 import type { Plugin } from "@cobble/kernel";
 import { type ExtensionInfo, type Manifest, ManifestSchema } from "./manifest.ts";
+import { checkExtensionImports } from "./imports.ts";
 import { writeJsonAtomic } from "../settings.ts";
 
 export interface ExtensionService {
@@ -285,12 +286,19 @@ function isPlugin(value: unknown): boolean {
 
 /**
  * Static sanity check before an agent-authored extension is written to disk:
- * it must parse and expose a default export.
+ * it must parse, expose a default export, and import only what the shipped
+ * binary can resolve (see imports.ts — an unbundled import works from source
+ * and fails for everyone on a release, so it is caught here rather than at
+ * load).
  */
 export async function validateExtensionCode(code: string): Promise<string | undefined> {
   if (!/export\s+default\b/.test(code)) {
     return "the code has no `export default`; an extension's default export is its plugin";
   }
+
+  const badImport = checkExtensionImports(code);
+  if (badImport) return badImport;
+
   // Parse in an isolated data: URL — this only checks syntax and does not run
   // the module body, because importing a data: URL does not execute imports of
   // relative paths that do not exist.

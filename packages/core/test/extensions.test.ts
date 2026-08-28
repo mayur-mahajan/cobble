@@ -8,9 +8,12 @@ import { MockProvider } from "@cobble/ai/testing";
 import { loopPlugin } from "@cobble/loop";
 import type { ToolContext, ToolResult } from "@cobble/loop";
 import {
+  ALLOWED_IMPORTS,
   commandsPlugin,
   credentialsPlugin,
+  extensionImports,
   extensionsPlugin,
+  isAllowedImport,
   pathsPlugin,
   permissionsPlugin,
   sessionsPlugin,
@@ -239,6 +242,84 @@ Deno.test("validateExtensionCode catches a missing default export and syntax err
   );
   assert(await validateExtensionCode("export default {{{"), "a syntax error must be reported");
   assertEquals(await validateExtensionCode("export default { apply: () => {} };"), undefined);
+});
+
+// ── The bundled-import rule (imports.ts) ──────────────────────────────────────
+//
+// These run from source, where every specifier below resolves happily off the
+// network. That is exactly the divergence under test: the rule has to be the
+// same here as it is inside the compiled binary, which cannot download
+// anything. `deno task smoke` checks the other half — that everything on the
+// allowlist really is in the binary.
+
+Deno.test("extensionImports finds specifiers without mistaking object literals for them", () => {
+  const code = `
+import { z } from "zod";
+import type { Context } from "@cobble/kernel";
+import {
+  defineTool,
+  registerTool,
+} from "@cobble/loop";
+import "./side-effect.ts";
+export { helper } from "./helper.ts";
+const late = await import("@std/yaml");
+export default { name: "x", from: "not an import", apply: () => {} };
+`;
+  assertEquals(extensionImports(code).sort(), [
+    "./helper.ts",
+    "./side-effect.ts",
+    "@cobble/kernel",
+    "@cobble/loop",
+    "@std/yaml",
+    "zod",
+  ]);
+});
+
+Deno.test("isAllowedImport allows the bundled set, relative paths, and node builtins", () => {
+  for (const specifier of [...ALLOWED_IMPORTS, "./helper.ts", "../shared/x.ts", "node:crypto"]) {
+    assert(isAllowedImport(specifier), `${specifier} should be allowed`);
+  }
+  for (const specifier of ["@std/async", "@std/path/join", "npm:lodash-es@^4", "react"]) {
+    assert(!isAllowedImport(specifier), `${specifier} should be rejected`);
+  }
+});
+
+Deno.test("an unbundled import is rejected before the extension is written", async () => {
+  // Works in dev off the network, fails in a release binary — the case the
+  // check exists for.
+  const message = await validateExtensionCode(
+    `import { delay } from "@std/async";\nexport default { apply: () => {} };`,
+  );
+  assertStringIncludes(message ?? "", "@std/async");
+  assertStringIncludes(message ?? "", "single binary");
+});
+
+Deno.test("a rejected import names the bundled specifier to use instead", async () => {
+  assertStringIncludes(
+    (await validateExtensionCode(
+      `import { z } from "npm:zod@^4";\nexport default { apply: () => {} };`,
+    )) ?? "",
+    'import "zod" instead',
+  );
+  assertStringIncludes(
+    (await validateExtensionCode(
+      `import { join } from "@std/path/join";\nexport default { apply: () => {} };`,
+    )) ?? "",
+    'import "@std/path" instead',
+  );
+});
+
+Deno.test("an extension importing only bundled modules passes", async () => {
+  assertEquals(
+    await validateExtensionCode(`
+import { z } from "zod";
+import { defineTool } from "@cobble/loop";
+import { join } from "@std/path";
+import { randomUUID } from "node:crypto";
+export default { name: "ok", apply: () => { void z; void defineTool; void join; void randomUUID; } };
+`),
+    undefined,
+  );
 });
 
 // ── Authoring tools (the self-extension seam) ─────────────────────────────────

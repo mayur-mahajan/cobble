@@ -74,6 +74,47 @@ command), but the model can now call `fixture_tool`.
 
 `/extension new <name>` scaffolds this shape for you.
 
+## What you can import
+
+A release of Cobble is a single compiled binary. `deno compile` welds the module
+graph in at build time, and the binary neither installs packages nor fetches
+remote modules — so **an extension can only import what the app already
+imports.**
+
+| Available                                                                                                                                        | For                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| `zod`                                                                                                                                            | schemas and tool parameters |
+| `@cobble/kernel` `@cobble/loop` `@cobble/core` `@cobble/skills` `@cobble/agent` `@cobble/ai`                                                     | the app's own packages      |
+| `@std/path` `@std/ulid` `@std/yaml` `@std/media-types` `@std/encoding/hex` `@std/encoding/base64` `@std/fs/expand-glob` `@std/front-matter/yaml` | the standard library        |
+| `croner` `@opentelemetry/api`                                                                                                                    | schedules, tracing          |
+| any `node:` builtin                                                                                                                              | `node:crypto`, `node:zlib`  |
+| relative paths inside the extension                                                                                                              | `./helper.ts`               |
+
+The `Deno.*` globals — `Deno.readTextFile`, `Deno.Command`, `Deno.watchFs` —
+need no import and are always available.
+
+Anything else fails at import with `Module not found` (or `Could not find
+constraint` for an npm specifier) and the extension loads as `failed`.
+`extension_create` rejects an unbundled import before it writes the file; a
+hand-written extension finds out at load.
+
+**The list is module-granular, not package-granular.** `@std/path` resolves and
+`@std/path/join` does not, though they are the same package — only the exact
+specifiers the app itself imports end up in the graph. For the same reason
+`@std/assert`, `@std/async`, `@std/jsonc`, `@std/streams`, and `@std/fs` are
+_not_ importable despite appearing in the repo's root `deno.json`: they are used
+only by tests and scripts, which are not in the binary.
+
+> **Running from source hides this.** `deno task dev` resolves against the root
+> import map with the network available, so an extension importing `@std/async`
+> works on your machine and is broken for everyone on a release. `deno task
+> smoke` loads an extension importing every specifier above against the built
+> binary, which is what keeps this table honest.
+
+To make something new importable it is not enough to add it here: a module the
+app links must import it too. The list lives in
+`packages/core/src/extensions/imports.ts`.
+
 ## Registering a tool properly
 
 The fixture calls `ctx.tools.register` inside `ctx.effect` by hand to show what

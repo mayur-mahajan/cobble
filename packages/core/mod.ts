@@ -174,6 +174,13 @@ export {
   validateExtensionCode,
 } from "./src/extensions/loader.ts";
 
+export {
+  ALLOWED_IMPORTS,
+  allowedImportsSentence,
+  checkExtensionImports,
+  extensionImports,
+  isAllowedImport,
+} from "./src/extensions/imports.ts";
 export { createExtensionTools } from "./src/extensions/authoring-tools.ts";
 export { type ExtensionsConfig, extensionsPlugin } from "./src/extensions/plugin.ts";
 

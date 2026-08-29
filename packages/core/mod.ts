@@ -53,6 +53,16 @@ export {
 export { openUrl, openUrlCommand } from "./src/platform/open-url.ts";
 export { linuxPicker, macosPicker, pickerFor, windowsPicker } from "./src/platform/folder/mod.ts";
 export {
+  directKill,
+  type EnvLookup,
+  type KillableChild,
+  posixProcess,
+  type ProcessDeps,
+  processFor,
+  type ProcessOps,
+  windowsProcess,
+} from "./src/platform/process/mod.ts";
+export {
   dpapiBackend,
   type KeychainDeps,
   keychainFor,

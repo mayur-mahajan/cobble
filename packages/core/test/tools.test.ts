@@ -12,11 +12,15 @@ import {
   globTool,
   grepTool,
   htmlToText,
+  type KillableChild,
   lsTool,
   parseGitignore,
+  posixProcess,
+  processFor,
   ReadTracker,
   shellTool,
   unifiedDiff,
+  windowsProcess,
 } from "../mod.ts";
 
 interface Sandbox {
@@ -379,6 +383,118 @@ Deno.test("shell runs in the session working directory", async () => {
     await s.cleanup();
   }
 });
+
+// ── The process seam (platform/process) ──────────────────────────────────────
+//
+// Windows kills a tree by spawning `taskkill`, which POSIX does not do at all —
+// so the Windows path is the one that can leak a process, and the one a Linux
+// runner never executes. These drive both from wherever the suite happens to be.
+
+Deno.test("each platform builds its own shell invocation", () => {
+  assertEquals(windowsProcess.shell("echo hi", () => undefined), {
+    cmd: "cmd.exe",
+    // /d skips registry AutoRun; /s fixes quote handling.
+    args: ["/d", "/s", "/c", "echo hi"],
+  });
+
+  assertEquals(posixProcess.shell("echo hi", (name) => name === "SHELL" ? "/bin/zsh" : undefined), {
+    cmd: "/bin/zsh",
+    args: ["-c", "echo hi"],
+  });
+  // A machine with no SHELL, or no permission to read it, still gets a shell.
+  assertEquals(posixProcess.shell("echo hi", () => undefined).cmd, "/bin/sh");
+});
+
+Deno.test("only POSIX detaches, because only POSIX signals the group", () => {
+  // These two are a pair: the negative-pid kill below works *because* of setsid.
+  assertEquals(posixProcess.spawnOptions(), { setsid: true });
+  assertEquals(windowsProcess.spawnOptions(), {});
+});
+
+Deno.test("POSIX kills the process group, not just the child", async () => {
+  const signalled: Array<[number, string]> = [];
+  await posixProcess.killTree(fakeChild(4321), {
+    exec: unusedExec,
+    kill: (pid, signal) => void signalled.push([pid, signal]),
+  });
+  // Negative: the whole group, so nothing the command spawned is left behind.
+  assertEquals(signalled, [[-4321, "SIGKILL"]]);
+});
+
+Deno.test("POSIX falls back to the direct child when the group is already gone", async () => {
+  const child = fakeChild(4321);
+  await posixProcess.killTree(child, {
+    exec: unusedExec,
+    kill: () => {
+      throw new Deno.errors.NotFound("no such process group");
+    },
+  });
+  assertEquals(child.signals, ["SIGKILL"]);
+});
+
+Deno.test("Windows kills the tree with taskkill and discards its output", async () => {
+  const calls: Array<{ command: string; args: string[]; discardOutput?: boolean }> = [];
+  await windowsProcess.killTree(fakeChild(4321), {
+    exec: (command, args, options) => {
+      calls.push({ command, args, discardOutput: options?.discardOutput });
+      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+    },
+    kill: () => {},
+  });
+
+  assertEquals(calls[0]?.command, "taskkill");
+  // /T is the tree; without it the shell dies and its children keep running.
+  assertEquals(calls[0]?.args, ["/pid", "4321", "/T", "/F"]);
+  assertEquals(calls[0]?.discardOutput, true);
+});
+
+Deno.test("the Windows kill does not resolve before taskkill has finished", async () => {
+  // The regression. `void killTree(child)` returned immediately, the tool call
+  // ended, and the taskkill process was still running — which on Windows CI
+  // surfaced as a leaked child process in whichever test ran next.
+  const order: string[] = [];
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => (release = resolve));
+
+  const done = windowsProcess
+    .killTree(fakeChild(4321), {
+      exec: async () => {
+        await started;
+        order.push("taskkill exited");
+        return { code: 0, stdout: "", stderr: "" };
+      },
+      kill: () => {},
+    })
+    .then(() => order.push("killTree resolved"));
+
+  release();
+  await done;
+  assertEquals(order, ["taskkill exited", "killTree resolved"]);
+});
+
+Deno.test("Windows falls back to the direct child when taskkill is unavailable", async () => {
+  const child = fakeChild(4321);
+  await windowsProcess.killTree(child, {
+    exec: () => Promise.reject(new Deno.errors.NotFound("taskkill")),
+    kill: () => {},
+  });
+  assertEquals(child.signals, ["SIGKILL"]);
+});
+
+Deno.test("every platform Deno runs on gets process behaviour", () => {
+  assertEquals(processFor("windows"), windowsProcess);
+  assertEquals(processFor("darwin"), posixProcess);
+  assertEquals(processFor("linux"), posixProcess);
+  // Unlike the picker and keychain registries, this one always answers.
+  assertEquals(processFor("freebsd" as typeof Deno.build.os), posixProcess);
+});
+
+function fakeChild(pid: number): KillableChild & { signals: string[] } {
+  const signals: string[] = [];
+  return { pid, signals, kill: (signal) => void signals.push(signal ?? "SIGTERM") };
+}
+
+const unusedExec = () => Promise.reject(new Error("exec should not be used on this platform"));
 
 // ── fetch ─────────────────────────────────────────────────────────────────────
 

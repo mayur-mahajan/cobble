@@ -4,50 +4,34 @@
  * Runs a command line through the platform shell, merges stdout and stderr,
  * tail-truncates to 30 KB, and kills the whole process tree on timeout or abort
  * — a process group on POSIX, `taskkill /T` on Windows.
+ *
+ * Which shell, which spawn options, and how a tree is killed live behind
+ * `ProcessOps` in platform/process/; what is here is the part every platform
+ * shares.
  */
 
 import { z } from "zod";
 import { defineTool, type ToolResult } from "@cobble/loop";
+import { spawn } from "../platform/exec.ts";
+import { type ProcessDeps, processFor } from "../platform/process/mod.ts";
 import { MAX_SHELL_BYTES, resolvePath, truncateTail } from "./shared.ts";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
-function shellCommand(command: string): { cmd: string; args: string[] } {
-  if (Deno.build.os === "windows") return { cmd: "cmd.exe", args: ["/d", "/s", "/c", command] };
-  const shell = Deno.env.get("SHELL") ?? "/bin/sh";
-  return { cmd: shell, args: ["-c", command] };
-}
+const ops = processFor(Deno.build.os);
+const processDeps: ProcessDeps = {
+  exec: spawn,
+  kill: (pid, signal) => Deno.kill(pid, signal),
+};
 
-/** Kill the process *tree*, not just the direct child. */
-async function killTree(child: Deno.ChildProcess): Promise<void> {
-  if (Deno.build.os === "windows") {
-    try {
-      const kill = new Deno.Command("taskkill", {
-        args: ["/pid", String(child.pid), "/T", "/F"],
-        stdout: "null",
-        stderr: "null",
-      });
-      await kill.output();
-      return;
-    } catch {
-      // fall through to the direct kill
-    }
-  } else {
-    try {
-      // The child leads its own process group (see `setsid` below), so a
-      // negative pid signals every descendant.
-      Deno.kill(-child.pid, "SIGKILL");
-      return;
-    } catch {
-      // fall through
-    }
-  }
+/** `Deno.env.get` throws without --allow-env; an unreadable variable is unset. */
+const readEnv = (name: string): string | undefined => {
   try {
-    child.kill("SIGKILL");
+    return Deno.env.get(name);
   } catch {
-    // already gone
+    return undefined;
   }
-}
+};
 
 export const shellTool = defineTool({
   name: "shell",
@@ -68,7 +52,7 @@ export const shellTool = defineTool({
   execute: async ({ command, cwd, timeoutMs }, tctx): Promise<ToolResult> => {
     const workingDir = cwd ? resolvePath(tctx.cwd, cwd) : tctx.cwd;
     const timeout = timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    const { cmd, args } = shellCommand(command);
+    const { cmd, args } = ops.shell(command, readEnv);
 
     let child: Deno.ChildProcess;
     try {
@@ -78,9 +62,7 @@ export const shellTool = defineTool({
         stdout: "piped",
         stderr: "piped",
         stdin: "null",
-        // Detaching gives the child its own process group so the whole tree can
-        // be signalled at once.
-        ...(Deno.build.os === "windows" ? {} : { setsid: true } as Record<string, unknown>),
+        ...ops.spawnOptions(),
       }).spawn();
     } catch (error) {
       return {
@@ -92,13 +74,20 @@ export const shellTool = defineTool({
       };
     }
 
+    // Both triggers fire from outside the await below — a timer and an event —
+    // so each kill is kept and awaited before this call is over. On Windows a
+    // kill spawns `taskkill`; unawaited, that process outlives the tool call
+    // that started it and lands in whatever runs next.
     let timedOut = false;
+    const kills: Array<Promise<void>> = [];
+    const kill = () => void kills.push(ops.killTree(child, processDeps));
+
     const timer = setTimeout(() => {
       timedOut = true;
-      void killTree(child);
+      kill();
     }, timeout);
 
-    const onAbort = () => void killTree(child);
+    const onAbort = () => kill();
     tctx.signal.addEventListener("abort", onAbort, { once: true });
 
     let output: Deno.CommandOutput;
@@ -107,6 +96,7 @@ export const shellTool = defineTool({
     } finally {
       clearTimeout(timer);
       tctx.signal.removeEventListener("abort", onAbort);
+      await Promise.allSettled(kills);
     }
 
     const decoder = new TextDecoder();

@@ -581,11 +581,10 @@ Linux CI runner can never execute. So the OS-specific knowledge is isolated in
 `packages/core/src/platform/`, behind interfaces, and the shared code calls it
 through them.
 
-Three seams live here today: the folder picker, the keychain, and opening a URL.
-`src/tools/shell.ts` (`cmd.exe` vs a POSIX shell, and how a process tree is
-killed) and `src/credentials.ts` (no POSIX modes on Windows) still branch inline
-and are the remaining candidates — moving them is worthwhile for the same
-reason, and not yet done.
+Four seams live here today: the folder picker, the keychain, opening a URL, and
+running or killing a process. `src/credentials.ts` (no POSIX modes on Windows)
+is the one place that still branches inline, and it is a single `chmod` rather
+than a code path worth a seam.
 
 ```
 packages/core/src/platform/
@@ -597,6 +596,9 @@ packages/core/src/platform/
   keychain/backend.ts    SecretBackend + KeychainDeps — the contract
   keychain/{macos,linux,windows}.ts
   keychain/mod.ts        keychainFor(os, deps)
+  process/ops.ts         ProcessOps + ProcessDeps — the contract
+  process/{posix,windows}.ts
+  process/mod.ts         processFor(os)
 ```
 
 ### `Exec` — the one way out to a program
@@ -639,6 +641,25 @@ All three vaults take the same dependency even though only Windows uses
 `store`, so the registry is a lookup rather than a switch. `chooseBackend` is
 shared: it round-trips a canary through whichever backend the registry returns
 and falls back to the file when the platform tool is missing or refuses.
+
+### `ProcessOps` — `src/tools/shell.ts` calls it
+
+```ts
+interface ProcessOps {
+  readonly os: "posix" | "windows";
+  shell(command: string, env: EnvLookup): { cmd: string; args: string[] };
+  spawnOptions(): Record<string, unknown>;
+  killTree(child: KillableChild, deps: ProcessDeps): Promise<void>;
+}
+```
+
+Spawning and killing are one contract because they are coupled: POSIX can signal
+a whole tree only because the child was spawned into its own process group, so
+`spawnOptions` and `killTree` have to agree. `killTree` is asynchronous on every
+platform even though only Windows has anything to wait for — it shells out to
+`taskkill`, and a caller that does not await it leaves a process running after
+the tool call has returned. Unlike the other two registries `processFor` always
+answers: every non-Windows platform Deno runs on is POSIX enough.
 
 ### Why the seams take `os` and `exec`
 
